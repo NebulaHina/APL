@@ -8882,24 +8882,25 @@ applyLang = function (lang) {
     "200000": ["夏露露村 (200000)", "シャルル村 (200000)"],
   });
 
-  // Re-render dynamic views so JA/ZH updates instantly across all pages
-  if (typeof renderMapCategoryBar === "function" && mapPinState?.data) renderMapCategoryBar();
-  if (typeof renderHuntPage === "function" && huntState?.loaded) renderHuntPage();
-  if (typeof renderEggRoutesPage === "function" && eggRouteState?.data) renderEggRoutesPage();
-  if (typeof updatePityCalc === "function") updatePityCalc();
-  if (typeof renderMarketPlanner === "function" && mkState?.data) renderMarketPlanner();
-  if (typeof renderEggsExplorer === "function" && eggsState?.data) renderEggsExplorer();
-  if (typeof renderAllEnneadViews === "function" && enneadState?.data?.animas?.length) {
-    populateEnneadFilters();
-    renderAllEnneadViews();
-  }
-  if (typeof renderAllEnneadTools === "function" && enneadToolsState?.data) {
-    renderAllEnneadTools();
-  }
-  if (typeof renderSettingsView === "function" && appSettingsState.loaded) {
-    renderSettingsView();
-  }
-  if (typeof updateMarketResetCountdown === "function") updateMarketResetCountdown();
+  // Re-render dynamic views safely so JA/ZH updates instantly across EVERY page without any ReferenceError
+  const safeRun = (fn) => {
+    try {
+      fn();
+    } catch (_) {}
+  };
+  safeRun(() => { if (typeof renderMapCategoryBar === "function") renderMapCategoryBar(); });
+  safeRun(() => { if (typeof renderHuntPage === "function") renderHuntPage(); });
+  safeRun(() => { if (typeof renderEggRoutesPage === "function") renderEggRoutesPage(); });
+  safeRun(() => { if (typeof updatePityCalc === "function") updatePityCalc(); });
+  safeRun(() => { if (typeof renderMarketPlanner === "function") renderMarketPlanner(); });
+  safeRun(() => { if (typeof renderEggsExplorer === "function") renderEggsExplorer(); });
+  safeRun(() => {
+    if (typeof populateEnneadFilters === "function") populateEnneadFilters();
+    if (typeof renderAllEnneadViews === "function") renderAllEnneadViews();
+  });
+  safeRun(() => { if (typeof renderAllEnneadTools === "function") renderAllEnneadTools(); });
+  safeRun(() => { if (typeof renderSettingsView === "function" && typeof appSettingsState !== "undefined" && appSettingsState.loaded) renderSettingsView(); });
+  safeRun(() => { if (typeof updateMarketResetCountdown === "function") updateMarketResetCountdown(); });
 };
 
 Object.assign(I18N.zh, { nav_settings: "⚙️ 設定・離線資料包", btn_settings: "⚙️ 設定" });
