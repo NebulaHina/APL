@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.0</span>
+          <span id="sidebarVerText">v0.2.1</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -235,6 +235,7 @@
                 <button class="tool-pill active" data-tool="list_box" data-i18n="ocr_tool_list">🟦 紀錄清單框（拖曳）</button>
                 <button class="tool-pill" data-tool="page_box" data-i18n="ocr_tool_page">🟪 頁碼區域框（拖曳）</button>
                 <button class="tool-pill" data-tool="uid_box" data-i18n="ocr_tool_uid">🟢 UID 區域框（拖曳）</button>
+                <button class="tool-pill" data-tool="pool_box" data-i18n="ocr_tool_pool">🩷 卡池區域框（拖曳）</button>
                 <button class="tool-pill" data-tool="next_btn" data-i18n="ocr_tool_next">🟡 下一頁按鈕（點擊）</button>
               </div>
 
@@ -253,7 +254,7 @@
                 <label style="font-size:12px;color:var(--muted)" data-i18n="ocr_delay_lbl">翻頁間隔(秒):</label>
                 <input id="roiDelay" type="number" step="0.1" min="0.3" max="3.0" value="0.85" class="input" style="width:84px" />
                 <div style="flex:1"></div>
-                <button id="btnResetRoi" class="btn btn-sm" data-i18n="ocr_reset_roi">🎯 日服 16:9 預設座標</button>
+                <button id="btnResetRoi" class="btn btn-sm" data-i18n="ocr_reset_roi">🎯 16:9 預設座標</button>
                 <button id="btnSaveRoi" class="btn btn-sm" data-i18n="ocr_save_roi">💾 儲存座標</button>
                 <button id="btnDetectUid" class="btn btn-sm" style="border-color:rgba(52,211,153,0.55);color:#34d399" data-i18n="ocr_detect_uid">🆔 識別 UID 建檔</button>
                 <button id="btnTestOcr" class="btn btn-sm btn-gold" data-i18n="ocr_test">🔍 測試辨識此圖</button>
@@ -284,6 +285,11 @@
                   <input id="chkAutoUid" type="checkbox" checked />
                   <span data-i18n="ocr_autouid">🆔 自動識別畫面 UID 並存檔至對應帳號（新 UID 自動建檔）</span>
                 </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#f472b6;cursor:pointer">
+                  <input id="chkAutoPool" type="checkbox" checked />
+                  <span data-i18n="ocr_autopool">🎯 自動偵測左側卡池分頁（免手動切換目標卡池）</span>
+                </label>
+                <div id="ocrAdminBanner"></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   <button id="btnStartAuto" class="btn btn-primary" style="flex:1" data-i18n="ocr_btn_auto">▶ 自動翻頁採集</button>
                   <button id="btnStartWatch" class="btn btn-gold" style="flex:1" data-i18n="ocr_btn_watch">🖐️ 手動翻頁常時監視</button>

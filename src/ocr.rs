@@ -17,15 +17,20 @@ use windows::Globalization::Language;
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
 };
+use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
+    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN,
+    GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN, SW_SHOWNORMAL,
 };
 
 use crate::gamedata::CHARACTERS;
@@ -48,7 +53,11 @@ pub struct RelPoint {
 }
 
 fn default_uid_box() -> RelBox {
-    RelBox { x: 0.78, y: 0.945, w: 0.20, h: 0.045 }
+    RelBox { x: 0.020, y: 0.955, w: 0.138, h: 0.042 }
+}
+
+fn default_pool_box() -> RelBox {
+    RelBox { x: 0.135, y: 0.348, w: 0.112, h: 0.292 }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +66,8 @@ pub struct RoiConfig {
     pub page_box: RelBox,
     #[serde(default = "default_uid_box")]
     pub uid_box: RelBox,
+    #[serde(default = "default_pool_box")]
+    pub pool_box: RelBox,
     pub next_btn: RelPoint,
     pub rows_per_page: usize,
     pub click_delay_sec: f64,
@@ -65,11 +76,12 @@ pub struct RoiConfig {
 impl Default for RoiConfig {
     fn default() -> Self {
         Self {
-            // Tuned for Azur Promilia JP 16:9 history modal (5 rows inside table)
-            list_box: RelBox { x: 0.265, y: 0.425, w: 0.585, h: 0.255 },
-            page_box: RelBox { x: 0.515, y: 0.700, w: 0.080, h: 0.050 },
+            // Calibrated for Azur Promilia 16:9 history modal (5 rows inside table)
+            list_box: RelBox { x: 0.254, y: 0.413, w: 0.586, h: 0.247 },
+            page_box: RelBox { x: 0.512, y: 0.691, w: 0.072, h: 0.059 },
             uid_box: default_uid_box(),
-            next_btn: RelPoint { x: 0.600, y: 0.725 },
+            pool_box: default_pool_box(),
+            next_btn: RelPoint { x: 0.834, y: 0.717 },
             rows_per_page: 5,
             click_delay_sec: 0.90,
         }
@@ -91,6 +103,48 @@ pub fn save_roi(cfg: &RoiConfig) -> Result<RoiConfig, String> {
     let txt = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     fs::write(p, txt).map_err(|e| e.to_string())?;
     Ok(cfg.clone())
+}
+
+/// Check whether the current process is running with Administrator (elevated) privileges.
+pub fn is_elevated_admin() -> bool {
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut ret_len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut _ as *mut _),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        )
+        .is_ok();
+        let _ = CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
+    }
+}
+
+/// Relaunch the current executable with UAC elevation ("runas").
+pub fn relaunch_as_admin() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_str = exe.to_string_lossy().to_string();
+    let dir_str = exe
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(exe_str);
+    let dir = HSTRING::from(dir_str);
+    unsafe {
+        let res = ShellExecuteW(None, &verb, &file, None, &dir, SW_SHOWNORMAL);
+        if (res.0 as isize) <= 32 {
+            return Err("UAC 提權啟動被取消或失敗".to_string());
+        }
+    }
+    Ok(())
 }
 
 /// Capture primary Windows display using native Win32 GDI (zero external binaries).
@@ -172,19 +226,26 @@ pub fn rgba_to_jpeg_data_url(img: &RgbaImage, max_width: u32) -> Result<String, 
     Ok(format!("data:image/jpeg;base64,{}", b64))
 }
 
-/// Native Windows WinRT Japanese OCR (uses built-in Windows JP OCR language pack, no model download).
-pub fn winrt_ocr_rgba(img: &RgbaImage) -> Result<String, String> {
+/// Native Windows WinRT OCR with configurable preferred language tags.
+pub fn winrt_ocr_rgba_langs(img: &RgbaImage, preferred_langs: &[&str]) -> Result<String, String> {
     let w = img.width() as i32;
     let h = img.height() as i32;
     if w <= 1 || h <= 1 {
         return Ok(String::new());
     }
 
-    let engine = Language::CreateLanguage(&HSTRING::from("ja"))
-        .ok()
-        .and_then(|lang| OcrEngine::TryCreateFromLanguage(&lang).ok())
+    let mut engine_opt = None;
+    for tag in preferred_langs {
+        if let Ok(lang) = Language::CreateLanguage(&HSTRING::from(*tag)) {
+            if let Ok(eng) = OcrEngine::TryCreateFromLanguage(&lang) {
+                engine_opt = Some(eng);
+                break;
+            }
+        }
+    }
+    let engine = engine_opt
         .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
-        .ok_or_else(|| "Windows OCR エンジンを初期化できませんでした（日本語言語パックを確認してください）".to_string())?;
+        .ok_or_else(|| "Windows OCR エンジンを初期化できませんでした（言語パックを確認してください）".to_string())?;
 
     let writer = DataWriter::new().map_err(|e| e.to_string())?;
     writer.WriteBytes(img.as_raw()).map_err(|e| e.to_string())?;
@@ -206,6 +267,203 @@ pub fn winrt_ocr_rgba(img: &RgbaImage) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
 
     Ok(result.Text().map(|s| s.to_string()).unwrap_or_default())
+}
+
+/// Native Windows WinRT Japanese OCR (uses built-in Windows JP OCR language pack, no model download).
+pub fn winrt_ocr_rgba(img: &RgbaImage) -> Result<String, String> {
+    winrt_ocr_rgba_langs(img, &["ja", "zh-Hant", "zh-Hans", "en-US"])
+}
+
+/// Native Windows WinRT Digit/ASCII OCR (prefers en-US so small `/` & numbers never hallucinate kanji/kana).
+pub fn winrt_ocr_digits_rgba(img: &RgbaImage) -> Result<String, String> {
+    winrt_ocr_rgba_langs(img, &["en-US", "en", "ja"])
+}
+
+/// Normalize small/faint digits (like light-gray "/20" next to dark "1") to crisp uniform black-on-white at optimal OCR height (~110px).
+pub fn preprocess_small_digits(crop: &RgbaImage, target_h: u32, pad: u32) -> RgbaImage {
+    let ch = crop.height().max(1);
+    let cw = crop.width().max(1);
+    let scale = (target_h as f64 / ch as f64).clamp(1.0, 4.0);
+    let up = DynamicImage::ImageRgba8(crop.clone())
+        .resize_exact(
+            (cw as f64 * scale).round().max(1.0) as u32,
+            (ch as f64 * scale).round().max(1.0) as u32,
+            FilterType::CatmullRom,
+        )
+        .to_rgba8();
+
+    let (uw, uh) = up.dimensions();
+    let mut hist = [0usize; 256];
+    let mut sum_l = 0.0_f64;
+    let total = (uw * uh).max(1);
+
+    for p in up.pixels() {
+        let l = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64)
+            .round()
+            .clamp(0.0, 255.0) as usize;
+        hist[l] += 1;
+        sum_l += l as f64;
+    }
+    let mean_l = sum_l / total as f64;
+    let invert = mean_l < 118.0; // white text on dark background
+
+    // Estimate background luminance via 85th percentile (light bg) or 15th percentile (dark bg)
+    let target_rank = if invert {
+        (total as f64 * 0.15) as usize
+    } else {
+        (total as f64 * 0.85) as usize
+    };
+    let mut acc = 0usize;
+    let mut bg_luma = if invert { 30.0 } else { 240.0 };
+    for (v, &cnt) in hist.iter().enumerate() {
+        acc += cnt;
+        if acc >= target_rank {
+            bg_luma = v as f64;
+            break;
+        }
+    }
+
+    let mut out = RgbaImage::from_pixel(uw + pad * 2, uh + pad * 2, image::Rgba([255, 255, 255, 255]));
+    for y in 0..uh {
+        for x in 0..uw {
+            let p = up.get_pixel(x, y);
+            let l = 0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64;
+            // Distance from background: BOTH dark "16" (diff~190) and faint gray "/19" (diff~55..100) map to crisp black!
+            let diff = if invert { l - bg_luma } else { bg_luma - l };
+            let ink = ((diff - 18.0) / 34.0).clamp(0.0, 1.0);
+            let v = ((1.0 - ink) * 255.0).round().clamp(0.0, 255.0) as u8;
+            out.put_pixel(x + pad, y + pad, image::Rgba([v, v, v, 255]));
+        }
+    }
+    out
+}
+
+/// Parse page numbers such as "1/20", "16 / 19", or space-separated "16 19" after normalizing OCR lookalikes.
+pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => char::from_u32(c as u32 - '０' as u32 + '0' as u32).unwrap_or(c),
+            '／' | '\\' | '⁄' => '/',
+            'I' | 'l' | '|' | '!' => '1',
+            'O' | 'o' | 'D' | 'Q' => '0',
+            'S' | 's' => '5',
+            'Z' | 'z' => '2',
+            'B' => '8',
+            _ => c,
+        })
+        .collect();
+
+    let slash_re = Regex::new(r"(\d{1,3})\s*/\s*(\d{1,3})").unwrap();
+    if let Some(cap) = slash_re.captures(&cleaned) {
+        if let (Ok(cur), Ok(tot)) = (cap[1].parse::<usize>(), cap[2].parse::<usize>()) {
+            if cur >= 1 && tot >= 1 && tot <= 999 {
+                return (Some(cur), Some(tot), format!("{}/{}", cur, tot));
+            }
+        }
+    }
+
+    // Fallback when thin `/` is dropped by OCR (e.g. "16 19")
+    let pair_re = Regex::new(r"(\d{1,3})\s+(\d{1,3})").unwrap();
+    if let Some(cap) = pair_re.captures(&cleaned) {
+        if let (Ok(cur), Ok(tot)) = (cap[1].parse::<usize>(), cap[2].parse::<usize>()) {
+            if cur >= 1 && tot >= cur && tot <= 999 {
+                return (Some(cur), Some(tot), format!("{}/{}", cur, tot));
+            }
+        }
+    }
+
+    (None, None, raw.trim().to_string())
+}
+
+/// Detect the currently selected gacha pool from the left sidebar tabs in the history modal.
+/// Uses dark-pill luminance detection across the 5 tab bands + inverted OCR keyword verification.
+pub fn detect_pool_from_image(img: &RgbaImage, roi: &RoiConfig) -> (Option<&'static str>, String) {
+    let w = img.width() as f64;
+    let h = img.height() as f64;
+    if roi.pool_box.w <= 0.01 || roi.pool_box.h <= 0.02 {
+        return (None, String::new());
+    }
+    let px1 = (roi.pool_box.x * w).clamp(0.0, w - 1.0) as u32;
+    let py1 = (roi.pool_box.y * h).clamp(0.0, h - 1.0) as u32;
+    let pw = (roi.pool_box.w * w).clamp(1.0, w - px1 as f64) as u32;
+    let ph = (roi.pool_box.h * h).clamp(5.0, h - py1 as f64) as u32;
+
+    let dyn_img = DynamicImage::ImageRgba8(img.clone());
+    let crop = dyn_img.crop_imm(px1, py1, pw, ph).to_rgba8();
+
+    const SLOTS: usize = 5;
+    let band_h = (ph / SLOTS as u32).max(1);
+    let mut ratios = [0.0_f64; SLOTS];
+
+    for i in 0..SLOTS {
+        let y0 = i as u32 * band_h;
+        let y1 = if i == SLOTS - 1 { ph } else { ((i as u32 + 1) * band_h).min(ph) };
+        let mut dark = 0usize;
+        let mut total = 0usize;
+        for y in y0..y1 {
+            for x in 0..pw {
+                let p = crop.get_pixel(x, y);
+                let luma = 0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64;
+                if luma < 120.0 {
+                    dark += 1;
+                }
+                total += 1;
+            }
+        }
+        ratios[i] = dark as f64 / total.max(1) as f64;
+    }
+
+    let mut best_idx = 0usize;
+    let mut best_val = -1.0_f64;
+    let mut second_val = -1.0_f64;
+    for (i, &r) in ratios.iter().enumerate() {
+        if r > best_val {
+            second_val = best_val;
+            best_val = r;
+            best_idx = i;
+        } else if r > second_val {
+            second_val = r;
+        }
+    }
+
+    // Require a clear dark active pill so we don't misfire outside the history modal
+    if best_val < 0.22 || best_val < second_val + 0.08 {
+        return (None, String::new());
+    }
+
+    // Try inverted OCR on the active pill band to confirm exact tab name (handles 4-tab layout when beginner pool is finished)
+    let y0 = best_idx as u32 * band_h;
+    let bh = if best_idx == SLOTS - 1 { ph.saturating_sub(y0).max(1) } else { band_h };
+    let band_crop = DynamicImage::ImageRgba8(crop).crop_imm(0, y0, pw, bh).to_rgba8();
+    let prep = preprocess_small_digits(&band_crop, 96, 14);
+    if let Ok(raw_tab) = winrt_ocr_rgba(&prep) {
+        let comp = compact_cjk_spaces(&raw_tab);
+        if comp.contains("星弦") || comp.contains("限定") {
+            return (Some("character_event"), "星弦の観測".to_string());
+        }
+        if comp.contains("絆心") || comp.contains("绊心") || comp.contains("絆") || comp.contains("靈子") {
+            return (Some("weapon_event"), "絆心の観測".to_string());
+        }
+        if comp.contains("始源") || comp.contains("初心") || comp.contains("新手") {
+            return (Some("beginner"), "始源の観測".to_string());
+        }
+        if comp.contains("恒常") || comp.contains("恆常") || comp.contains("常駐") {
+            return (Some("standard"), "恒常観測".to_string());
+        }
+        if comp.contains("恒序") || comp.contains("恆序") {
+            return (Some("standard"), "恒序観測".to_string());
+        }
+    }
+
+    // Fallback to exact 5-slot order on the left sidebar
+    match best_idx {
+        0 => (Some("character_event"), "星弦の観測".to_string()),
+        1 => (Some("weapon_event"), "絆心の観測".to_string()),
+        2 => (Some("beginner"), "始源の観測".to_string()),
+        3 => (Some("standard"), "恒常観測".to_string()),
+        _ => (Some("standard"), "恒序観測".to_string()),
+    }
 }
 
 /// Classify row rarity (5=Gold, 4=Purple, 3=Blue) via HSV color distribution.
@@ -619,9 +877,18 @@ pub fn parse_ocr_row(
     })
 }
 
-pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str) -> Result<Value, String> {
+pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str, auto_pool: bool) -> Result<Value, String> {
     let w = img.width() as f64;
     let h = img.height() as f64;
+
+    // Detect active pool tab on the left sidebar first
+    let (detected_pool, detected_pool_label) = detect_pool_from_image(img, roi);
+    let effective_pool = if auto_pool {
+        detected_pool.unwrap_or(pool_id)
+    } else {
+        pool_id
+    };
+
     let x1 = (roi.list_box.x * w).clamp(0.0, w - 1.0) as u32;
     let y1 = (roi.list_box.y * h).clamp(0.0, h - 1.0) as u32;
     let cw = (roi.list_box.w * w).clamp(1.0, w - x1 as f64) as u32;
@@ -653,7 +920,7 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str) -> Re
             continue;
         }
 
-        match parse_ocr_row(&text, hsv_rank, pool_id, &catalog) {
+        match parse_ocr_row(&text, hsv_rank, effective_pool, &catalog) {
             Ok(rec) => records.push(rec),
             Err(reason) => {
                 skipped += 1;
@@ -684,21 +951,28 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str) -> Re
         }
     }
 
-    // Page number OCR (parse e.g. "1/11")
+    // Page number OCR: 4x upscale + contrast stretch + white padding + en-US digit OCR (prevents JP kanji hallucinations on small "/20")
     let px1 = (roi.page_box.x * w).clamp(0.0, w - 1.0) as u32;
     let py1 = (roi.page_box.y * h).clamp(0.0, h - 1.0) as u32;
     let pw = (roi.page_box.w * w).clamp(1.0, w - px1 as f64) as u32;
     let ph = (roi.page_box.h * h).clamp(1.0, h - py1 as f64) as u32;
-    let pcrop = dyn_img
-        .crop_imm(px1, py1, pw, ph)
-        .resize_exact(pw * 2, ph * 2, FilterType::CatmullRom)
-        .to_rgba8();
-    let page_text = winrt_ocr_rgba(&pcrop).unwrap_or_default().trim().to_string();
-    let page_re = Regex::new(r"(\d+)\s*/\s*(\d+)").unwrap();
-    let (page_cur, page_total) = page_re
-        .captures(&page_text)
-        .map(|c| (c[1].parse::<usize>().ok(), c[2].parse::<usize>().ok()))
-        .unwrap_or((None, None));
+    let pcrop_raw = dyn_img.crop_imm(px1, py1, pw, ph).to_rgba8();
+    let pcrop_prep = preprocess_small_digits(&pcrop_raw, 110, 20);
+    let page_raw = winrt_ocr_digits_rgba(&pcrop_prep).unwrap_or_default();
+    let (mut page_cur, mut page_total, mut page_text) = parse_page_numbers(&page_raw);
+    if page_cur.is_none() || page_total.is_none() {
+        // Fallback: try taller 160px pass if font was extra tiny
+        let pcrop_tall = preprocess_small_digits(&pcrop_raw, 160, 24);
+        let page_raw2 = winrt_ocr_digits_rgba(&pcrop_tall).unwrap_or_default();
+        let (c2, t2, txt2) = parse_page_numbers(&page_raw2);
+        if c2.is_some() && t2.is_some() {
+            page_cur = c2;
+            page_total = t2;
+            page_text = txt2;
+        } else if page_text.is_empty() && !txt2.is_empty() {
+            page_text = txt2;
+        }
+    }
 
     let (detected_uid, uid_text) = scan_uid_from_image(img, roi);
 
@@ -712,6 +986,9 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str) -> Re
         "page_total": page_total,
         "detected_uid": detected_uid,
         "uid_text": uid_text,
+        "detected_pool": detected_pool,
+        "detected_pool_label": detected_pool_label,
+        "effective_pool": effective_pool,
     }))
 }
 
@@ -726,16 +1003,19 @@ pub fn scan_uid_from_image(img: &RgbaImage, roi: &RoiConfig) -> (Option<String>,
     let uw = (roi.uid_box.w * w).clamp(1.0, w - ux1 as f64) as u32;
     let uh = (roi.uid_box.h * h).clamp(1.0, h - uy1 as f64) as u32;
     let dyn_img = DynamicImage::ImageRgba8(img.clone());
-    let ucrop = dyn_img
-        .crop_imm(ux1, uy1, uw, uh)
+    let ucrop_raw = dyn_img.crop_imm(ux1, uy1, uw, uh).to_rgba8();
+    let ucrop_prep = preprocess_small_digits(&ucrop_raw, 96, 18);
+    let raw = winrt_ocr_digits_rgba(&ucrop_prep).unwrap_or_default().trim().to_string();
+    if let Some(uid) = extract_uid_digits(&raw) {
+        return (Some(uid), raw);
+    }
+    // Fallback to raw 2.5x upscale without contrast inversion in case of busy background
+    let ucrop_fb = DynamicImage::ImageRgba8(ucrop_raw)
         .resize_exact(((uw as f64) * 2.5) as u32, ((uh as f64) * 2.5) as u32, FilterType::CatmullRom)
         .to_rgba8();
-    let raw = winrt_ocr_rgba(&ucrop).unwrap_or_default().trim().to_string();
-    if raw.is_empty() {
-        return (None, raw);
-    }
-    let uid = extract_uid_digits(&raw);
-    (uid, raw)
+    let raw_fb = winrt_ocr_digits_rgba(&ucrop_fb).unwrap_or_default().trim().to_string();
+    let uid = extract_uid_digits(&raw_fb);
+    (uid, if raw_fb.is_empty() { raw } else { raw_fb })
 }
 
 fn extract_uid_digits(raw: &str) -> Option<String> {
@@ -771,25 +1051,57 @@ fn extract_uid_digits(raw: &str) -> Option<String> {
     best.map(|d| format!("JP-{}", d))
 }
 
-fn click_left_at(x: i32, y: i32) {
+/// Move cursor and perform a realistic held mouse click (65ms hold) so Unity/Unreal game loops never drop 0ms synthetic clicks.
+/// Returns `false` if Windows UIPI blocked `SendInput` (e.g. game is running as Administrator while APL is not).
+fn click_left_at(x: i32, y: i32, screen_w: u32, screen_h: u32) -> bool {
     unsafe {
         let _ = SetCursorPos(x, y);
+        let sw = (screen_w.max(2) - 1) as f64;
+        let sh = (screen_h.max(2) - 1) as f64;
+        let abs_x = ((x as f64 / sw) * 65535.0).round().clamp(0.0, 65535.0) as i32;
+        let abs_y = ((y as f64 / sh) * 65535.0).round().clamp(0.0, 65535.0) as i32;
+
+        let move_in = [INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: abs_x,
+                    dy: abs_y,
+                    dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
+                    ..Default::default()
+                },
+            },
+        }];
+        let _ = SendInput(&move_in, std::mem::size_of::<INPUT>() as i32);
         thread::sleep(Duration::from_millis(60));
-        let inputs = [
-            INPUT {
-                r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 {
-                    mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_LEFTDOWN, ..Default::default() },
+
+        let down_in = [INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: abs_x,
+                    dy: abs_y,
+                    dwFlags: MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_ABSOLUTE,
+                    ..Default::default()
                 },
             },
-            INPUT {
-                r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 {
-                    mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_LEFTUP, ..Default::default() },
+        }];
+        let sent_down = SendInput(&down_in, std::mem::size_of::<INPUT>() as i32);
+        thread::sleep(Duration::from_millis(65));
+
+        let up_in = [INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: abs_x,
+                    dy: abs_y,
+                    dwFlags: MOUSEEVENTF_LEFTUP | MOUSEEVENTF_ABSOLUTE,
+                    ..Default::default()
                 },
             },
-        ];
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+        }];
+        let sent_up = SendInput(&up_in, std::mem::size_of::<INPUT>() as i32);
+        sent_down > 0 && sent_up > 0
     }
 }
 
@@ -846,6 +1158,7 @@ impl CaptureController {
         stop_on_caught_up: bool,
         watch_only: bool,
         auto_uid: bool,
+        auto_pool: bool,
         on_records: F,
     ) where
         F: Fn(Option<String>, Vec<GachaRecord>) -> usize + Send + 'static,
@@ -861,15 +1174,17 @@ impl CaptureController {
 
         if watch_only {
             ctrl.log(format!(
-                "【手動めくり常時監視モード】開始（対象: {}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
-                pool_id
+                "【手動めくり常時監視モード】開始（対象: {}、左側卡池自動偵測={}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
+                pool_id,
+                if auto_pool { "ON" } else { "OFF" }
             ));
         } else {
             ctrl.log(format!(
-                "【自動ページ送りモード】開始（対象: {}、上限 {} ページ、補完即停止={}）。3秒以内にゲーム画面を最前面にしてください…",
+                "【自動ページ送りモード】開始（対象: {}、上限 {} ページ、補完即停止={}、左側卡池自動偵測={}）。3秒以内にゲーム画面を最前面にしてください…",
                 pool_id,
                 max_pages,
-                if stop_on_caught_up { "ON" } else { "OFF" }
+                if stop_on_caught_up { "ON" } else { "OFF" },
+                if auto_pool { "ON" } else { "OFF" }
             ));
         }
 
@@ -890,6 +1205,7 @@ impl CaptureController {
             let mut caught_up_streak = 0usize;
             let mut scanned_pages = 0usize;
             let mut locked_uid: Option<String> = None;
+            let mut last_pool_label = String::new();
             let delay_ms = (roi.click_delay_sec.clamp(0.3, 5.0) * 1000.0) as u64;
 
             loop {
@@ -904,13 +1220,20 @@ impl CaptureController {
                 match capture_primary_screen() {
                     Ok(frame) => {
                         let (w, h) = frame.dimensions();
-                        match scan_history_image(&frame, &roi, &pool_id) {
+                        match scan_history_image(&frame, &roi, &pool_id, auto_pool) {
                             Ok(res) => {
                                 let recs: Vec<GachaRecord> = serde_json::from_value(res["records"].clone()).unwrap_or_default();
                                 let skipped = res["skipped"].as_u64().unwrap_or(0) as usize;
                                 let page_txt = res["page_text"].as_str().unwrap_or("");
                                 let page_cur = res["page_cur"].as_u64().map(|v| v as usize);
                                 let page_total = res["page_total"].as_u64().map(|v| v as usize);
+                                let eff_pool = res["effective_pool"].as_str().unwrap_or(&pool_id);
+                                let det_pool_lbl = res["detected_pool_label"].as_str().unwrap_or("");
+
+                                if auto_pool && !det_pool_lbl.is_empty() && det_pool_lbl != last_pool_label {
+                                    last_pool_label = det_pool_lbl.to_string();
+                                    ctrl.log(format!("🎯 偵測到左側卡池：{}（{}）✦", det_pool_lbl, eff_pool));
+                                }
 
                                 if auto_uid && locked_uid.is_none() {
                                     if let Some(uid_str) = res["detected_uid"].as_str() {
@@ -939,7 +1262,8 @@ impl CaptureController {
                                 }
 
                                 let sig = format!(
-                                    "p={}|{}",
+                                    "pool={}|p={}|{}",
+                                    eff_pool,
                                     page_cur.map(|v| v.to_string()).unwrap_or_default(),
                                     recs.iter()
                                         .map(|r| format!("{}:{}:{}", r.name, r.rank, r.time))
@@ -960,7 +1284,9 @@ impl CaptureController {
                                     ctrl.log(format!("ページ未変化のため再クリック試行中… ({}/3)", same_streak));
                                     let nx = (roi.next_btn.x * w as f64) as i32;
                                     let ny = (roi.next_btn.y * h as f64) as i32;
-                                    click_left_at(nx, ny);
+                                    if !click_left_at(nx, ny, w, h) {
+                                        ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
+                                    }
                                     thread::sleep(Duration::from_millis(delay_ms));
                                     continue;
                                 }
@@ -1004,7 +1330,9 @@ impl CaptureController {
                                     }
                                     let nx = (roi.next_btn.x * w as f64) as i32;
                                     let ny = (roi.next_btn.y * h as f64) as i32;
-                                    click_left_at(nx, ny);
+                                    if !click_left_at(nx, ny, w, h) {
+                                        ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
+                                    }
                                     thread::sleep(Duration::from_millis(delay_ms));
                                 } else {
                                     thread::sleep(Duration::from_millis(550));

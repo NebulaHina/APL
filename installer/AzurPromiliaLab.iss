@@ -1,6 +1,6 @@
 ; AzurPromilia Lab — Windows Setup Installer Script (Inno Setup 6)
 #define MyAppName "AzurPromilia Lab"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.2.1"
 #define MyAppPublisher "AzurPromilia Lab"
 #define MyAppExeName "AzurPromilia Lab.exe"
 
@@ -43,7 +43,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Core executable
-Source: "..\AzurPromilia Lab.exe"; DestDir: "{app}"; Components: core; Flags: ignoreversion
+Source: "..\target\release\ap-gacha-jp.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Components: core; Flags: ignoreversion
 
 ; Core wiki databases & scripts (excluding private profiles & cache_details)
 Source: "..\data\wiki\*.json"; DestDir: "{app}\data\wiki"; Excludes: "sync_status.json,pack_status.json,zh_dict.json,tpl_zh_dict.json"; Components: core; Flags: ignoreversion

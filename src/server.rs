@@ -6,8 +6,8 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use crate::gamedata::{avatar_bytes, gamedata_payload};
 use crate::wiki::{load_wiki_db, wiki_dir};
 use crate::ocr::{
-    capture_primary_screen, load_roi, rgba_to_jpeg_data_url, save_roi, scan_history_image,
-    scan_uid_from_image, CaptureController, RoiConfig,
+    capture_primary_screen, is_elevated_admin, load_roi, relaunch_as_admin, rgba_to_jpeg_data_url,
+    save_roi, scan_history_image, scan_uid_from_image, CaptureController, RoiConfig,
 };
 use crate::storage::{
     compute_analytics, delete_record, export_uigf, generate_demo_profile, list_profiles,
@@ -240,6 +240,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                     "pools": POOLS,
                     "gamedata": gamedata_payload(),
                     "wiki": load_wiki_db(),
+                    "is_admin": is_elevated_admin(),
                 });
                 let _ = req.respond(json_resp(200, &val));
             }
@@ -445,6 +446,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                         let uid = body["uid"].as_str().map(|s| s.to_string());
                         let save_flag = body["save"].as_bool().unwrap_or(false);
                         let auto_uid = body["auto_uid"].as_bool().unwrap_or(true);
+                        let auto_pool = body["auto_pool"].as_bool().unwrap_or(true);
                         match base64::engine::general_purpose::STANDARD
                             .decode(b64)
                             .map_err(|e| e.to_string())
@@ -453,7 +455,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                             Ok(dyn_img) => {
                                 let rgba = dyn_img.to_rgba8();
                                 let roi = load_roi();
-                                match scan_history_image(&rgba, &roi, &pool_id) {
+                                match scan_history_image(&rgba, &roi, &pool_id, auto_pool) {
                                     Ok(mut result) => {
                                         let mut added = 0usize;
                                         let mut saved_uid = uid.clone();
@@ -517,8 +519,9 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                         let stop_on_caught_up = body["stop_on_caught_up"].as_bool().unwrap_or(true);
                         let watch_only = body["watch_only"].as_bool().unwrap_or(false);
                         let auto_uid = body["auto_uid"].as_bool().unwrap_or(true);
+                        let auto_pool = body["auto_pool"].as_bool().unwrap_or(true);
                         let roi = load_roi();
-                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, move |det_uid, recs| {
+                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, auto_pool, move |det_uid, recs| {
                             let target = det_uid.or_else(|| uid.clone());
                             if let Some(ref tu) = target {
                                 let exists = list_profiles().iter().any(|p| p.uid == *tu);
@@ -546,6 +549,20 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
             (Method::Post, "/api/capture/stop") => {
                 capture.stop();
                 let _ = req.respond(json_resp(200, &json!({"ok": true, "capture": capture.status()})));
+            }
+            (Method::Post, "/api/system/relaunch-admin") => {
+                match relaunch_as_admin() {
+                    Ok(()) => {
+                        let _ = req.respond(json_resp(200, &json!({"ok": true})));
+                        std::thread::spawn(|| {
+                            std::thread::sleep(std::time::Duration::from_millis(350));
+                            std::process::exit(0);
+                        });
+                    }
+                    Err(e) => {
+                        let _ = req.respond(json_resp(400, &json!({"ok": false, "error": e})));
+                    }
+                }
             }
             (Method::Get, "/api/wiki") | (Method::Post, "/api/wiki/reload") => {
                 let _ = req.respond(json_resp(200, &load_wiki_db()));

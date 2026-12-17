@@ -81,6 +81,37 @@ function renderAll() {
   $("demoBadge").textContent = isZh ? "範例資料預覽中" : "デモデータ表示中";
   $("emptyHero").style.display = analytics.summary.total_pulls === 0 ? "flex" : "none";
 
+  // OCR Administrator Elevation Notice
+  const admBox = $("ocrAdminBanner");
+  if (admBox) {
+    const isAdmin = Boolean(state.data.is_admin);
+    if (isAdmin) {
+      admBox.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:10px;background:rgba(52,211,153,0.10);border:1px solid rgba(52,211,153,0.32);font-size:12px;color:#34d399">
+        <span>🛡️</span>
+        <span>${isZh ? "已以系統管理員身分執行 — 自動點擊翻頁與畫面偵測已就緒✦" : "管理者権限で実行中 — 自動クリック＆画面認識が有効です✦"}</span>
+      </div>`;
+    } else {
+      admBox.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:12px;line-height:1.55;color:#fbbf24">
+        <div style="flex:1;min-width:210px">
+          <strong>⚠️ ${isZh ? "自動翻頁採集需以「系統管理員身分」啟動" : "自動ページ送り採集は「管理者として実行」が必要です"}</strong><br/>
+          <span style="color:var(--text);opacity:0.88">${isZh ? "因遊戲本體以管理員權限運行，未提權時 Windows 會攔截自動點擊（無法自動翻頁）。請點擊右側按鈕提權重啟，或改用「🖐️ 手動翻頁常時監視」。" : "ゲームが管理者権限で起動しているため、通常起動では自動クリックが Windows にブロックされます。右のボタンで管理者として再起動するか、「🖐️ 手動めくり常時監視」をご利用ください。"}</span>
+        </div>
+        <button id="btnRelaunchAdmin" class="btn btn-sm btn-gold" style="white-space:nowrap">🛡️ ${isZh ? "以管理員身分重啟" : "管理者権限で再起動"}</button>
+      </div>`;
+      const btnAdm = $("btnRelaunchAdmin");
+      if (btnAdm) {
+        btnAdm.addEventListener("click", async () => {
+          try {
+            toast(isZh ? "正在請求 UAC 系統管理員權限並重新啟動…" : "UAC 管理者権限で再起動しています…");
+            await api("/api/system/relaunch-admin", { method: "POST" });
+          } catch (e) {
+            toast((isZh ? "提權取消或失敗：" : "管理者起動がキャンセルされました：") + e.message);
+          }
+        });
+      }
+    }
+  }
+
   // KPIs
   const s = analytics.summary;
   $("kpiTotal").textContent = s.total_pulls.toLocaleString();
@@ -298,6 +329,29 @@ function drawRoiCanvas() {
     ctx.fillStyle = "#34d399";
     ctx.font = `bold ${Math.max(14, Math.round(w / 85))}px sans-serif`;
     ctx.fillText("UID", ub.x * w + 6, Math.max(20, ub.y * h - 6));
+  }
+
+  // Draw pool_box (pink, 5 left-sidebar pool tabs)
+  if (roi.pool_box) {
+    const plb = roi.pool_box;
+    ctx.strokeStyle = "#f472b6";
+    ctx.lineWidth = Math.max(3, w / 400);
+    ctx.fillStyle = "rgba(244, 114, 182, 0.14)";
+    ctx.fillRect(plb.x * w, plb.y * h, plb.w * w, plb.h * h);
+    ctx.strokeRect(plb.x * w, plb.y * h, plb.w * w, plb.h * h);
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = Math.max(1.2, w / 800);
+    for (let i = 1; i < 5; i++) {
+      const py = (plb.y + (plb.h * i) / 5) * h;
+      ctx.beginPath();
+      ctx.moveTo(plb.x * w, py);
+      ctx.lineTo((plb.x + plb.w) * w, py);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#f472b6";
+    ctx.font = `bold ${Math.max(13, Math.round(w / 90))}px sans-serif`;
+    ctx.fillText("POOL", plb.x * w + 4, Math.max(20, plb.y * h - 6));
   }
 
   // Draw next_btn crosshair
@@ -916,8 +970,9 @@ $("btnResetRoi").addEventListener("click", async () => {
   state.roi = await api("/api/roi/reset", { method: "POST" });
   $("roiRows").value = state.roi.rows_per_page ?? 5;
   $("roiDelay").value = state.roi.click_delay_sec ?? 0.9;
+  const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   drawRoiCanvas();
-  toast("日服 16:9 既定座標を適用しました✦");
+  toast(isZh ? "已套用 16:9 預設座標✦" : "16:9 既定座標を適用しました✦");
 });
 
 $("btnSaveRoi").addEventListener("click", async () => {
@@ -986,6 +1041,7 @@ $("btnTestOcr").addEventListener("click", async () => {
       pool_id: $("ocrPoolSelect").value,
       uid: state.uid,
       save: false,
+      auto_pool: $("chkAutoPool") ? $("chkAutoPool").checked : true,
     }),
   });
   state.lastTestRecords = res.records || [];
@@ -993,6 +1049,9 @@ $("btnTestOcr").addEventListener("click", async () => {
   const uidLine = res.detected_uid
     ? `<div style="margin-bottom:6px;color:#34d399;font-weight:700">🆔 ${isZh ? "識別到 UID" : "検出 UID"}: ${escapeHtml(res.detected_uid)}</div>`
     : `<div style="margin-bottom:6px;color:var(--muted);font-size:11.5px">🆔 UID: ${isZh ? "未偵測（可拖曳綠色 UID 框對齊）" : "未検出（緑枠を調整してください）"}${res.uid_text ? ` [${escapeHtml(res.uid_text)}]` : ""}</div>`;
+  const poolLine = res.detected_pool_label
+    ? `<div style="margin-bottom:6px;color:#f472b6;font-weight:700">🎯 ${isZh ? "偵測到左側卡池" : "左側ガチャ自動検出"}: ${escapeHtml(res.detected_pool_label)} <span style="font-weight:400;opacity:0.8">(${escapeHtml(res.effective_pool || "")})</span></div>`
+    : `<div style="margin-bottom:6px;color:var(--muted);font-size:11.5px">🎯 ${isZh ? "左側卡池：未偵測（將使用下拉選單所選卡池）" : "左側ガチャ：未検出（選択中の対象ガチャを使用）"}</div>`;
   const warnLines = (res.warnings || [])
     .map((w) => `<div style="margin-bottom:5px;color:#fbbf24;font-size:12px">⚠️ ${escapeHtml(w)}</div>`)
     .join("");
@@ -1003,6 +1062,7 @@ $("btnTestOcr").addEventListener("click", async () => {
   if (!state.lastTestRecords.length) {
     $("ocrTestResult").innerHTML =
       uidLine +
+      poolLine +
       warnLines +
       (isZh
         ? `未偵測到有效抽卡紀錄（需包含完整時間戳），請確認藍框對齊遊戲抽卡清單後再試。${skipInfo}`
@@ -1011,6 +1071,7 @@ $("btnTestOcr").addEventListener("click", async () => {
   }
   $("ocrTestResult").innerHTML =
     uidLine +
+    poolLine +
     warnLines +
     `<div style="margin-bottom:8px;color:var(--accent)">${isZh ? "頁碼顯示" : "ページ表示"}: ${escapeHtml(res.page_text || (isZh ? "(未偵測)" : "(未検出)"))}${skipInfo}</div>` +
     state.lastTestRecords
@@ -1032,6 +1093,7 @@ $("btnCommitTest").addEventListener("click", async () => {
       uid: state.uid,
       save: true,
       auto_uid: $("chkAutoUid") ? $("chkAutoUid").checked : true,
+      auto_pool: $("chkAutoPool") ? $("chkAutoPool").checked : true,
     }),
   });
   const targetUid = res.saved_uid || state.uid;
@@ -1058,6 +1120,7 @@ async function startCaptureMode(watchOnly) {
       stop_on_caught_up: $("chkStopCaughtUp").checked,
       watch_only: watchOnly,
       auto_uid: $("chkAutoUid") ? $("chkAutoUid").checked : true,
+      auto_pool: $("chkAutoPool") ? $("chkAutoPool").checked : true,
     }),
   });
   toast(
@@ -4805,11 +4868,12 @@ Object.assign(I18N.zh, {
   ocr_upload: "🖼️ 載入截圖",
   ocr_tool_list: "🟦 紀錄清單框（拖曳）",
   ocr_tool_page: "🟪 頁碼區域框（拖曳）",
+  ocr_tool_pool: "🩷 卡池區域框（拖曳）",
   ocr_tool_next: "🟡 下一頁按鈕（點擊）",
-  ocr_canvas_empty: "尚未載入截圖。<br />點擊上方 <strong>「🖼️ 載入截圖」</strong> 或 <strong>「🖥️ 擷取螢幕」</strong>，<br />即可直接在圖片上拖曳對齊日服抽卡紀錄區域✦",
+  ocr_canvas_empty: "尚未載入截圖。<br />點擊上方 <strong>「🖼️ 載入截圖」</strong> 或 <strong>「🖥️ 擷取螢幕」</strong>，<br />即可直接在圖片上拖曳對齊抽卡紀錄區域✦",
   ocr_rows_lbl: "每頁行數:",
   ocr_delay_lbl: "翻頁間隔(秒):",
-  ocr_reset_roi: "🎯 日服 16:9 預設座標",
+  ocr_reset_roi: "🎯 16:9 預設座標",
   ocr_save_roi: "💾 儲存座標",
   ocr_test: "🔍 測試辨識此圖",
   ocr_sec2: "2. 自動翻頁 OCR 採集",
@@ -4817,6 +4881,7 @@ Object.assign(I18N.zh, {
   ocr_pool_lbl: "目標卡池",
   ocr_maxp_lbl: "最大頁數",
   ocr_caughtup: "追上既有紀錄時自動停止（補齊即停／取消勾選則掃描至最後一頁）",
+  ocr_autopool: "🎯 自動偵測左側卡池分頁（免手動切換目標卡池）",
   ocr_btn_auto: "▶ 自動翻頁採集",
   ocr_btn_watch: "🖐️ 手動翻頁常時監視",
   ocr_btn_stop: "■ 停止",
@@ -4872,16 +4937,17 @@ Object.assign(I18N.ja, {
   th_time: "日時",
   th_src: "取得元",
   ocr_sec1: "1. 認識エリア校準（1080p / 2K 自動対応）",
-  ocr_sec1_sub: "日服の履歴画面スクショを読み込み、枠をドラッグして座標を保存します。",
+  ocr_sec1_sub: "履歴画面のスクショを読み込み、枠をドラッグして座標を保存します。",
   ocr_snap: "🖥️ 画面キャプチャ",
   ocr_upload: "🖼️ スクショ読込",
   ocr_tool_list: "🟦 履歴リスト枠（ドラッグ）",
   ocr_tool_page: "🟪 ページ番号枠（ドラッグ）",
+  ocr_tool_pool: "🩷 ガチャ種別枠（ドラッグ）",
   ocr_tool_next: "🟡 次ページボタン（クリック）",
-  ocr_canvas_empty: "まだスクショが読み込まれていません。<br />上の <strong>「🖼️ スクショ読込」</strong> または <strong>「🖥️ 画面キャプチャ」</strong> を押すと、<br />画像上で直接ドラッグして日服の履歴エリアを合わせられます✦",
+  ocr_canvas_empty: "まだスクショが読み込まれていません。<br />上の <strong>「🖼️ スクショ読込」</strong> または <strong>「🖥️ 画面キャプチャ」</strong> を押すと、<br />画像上で直接ドラッグして履歴エリアを合わせられます✦",
   ocr_rows_lbl: "1ページの行数:",
   ocr_delay_lbl: "ページ送り間隔(秒):",
-  ocr_reset_roi: "🎯 日服 16:9 既定座標",
+  ocr_reset_roi: "🎯 16:9 既定座標",
   ocr_save_roi: "💾 座標を保存",
   ocr_test: "🔍 この画像をテスト OCR",
   ocr_sec2: "2. 自動ページ送り OCR 採集",
@@ -4889,6 +4955,7 @@ Object.assign(I18N.ja, {
   ocr_pool_lbl: "対象ガチャ",
   ocr_maxp_lbl: "最大ページ",
   ocr_caughtup: "既存記録に追いついたら自動停止（補完完了で終了／OFFで最終頁まで全走査）",
+  ocr_autopool: "🎯 左側のガチャタブを自動検出（手動切替不要）",
   ocr_btn_auto: "▶ 自動めくり採集",
   ocr_btn_watch: "🖐️ 手動めくり常時監視",
   ocr_btn_stop: "■ 停止",
