@@ -8163,8 +8163,9 @@ updateMapHudLabel();
 
 /* ===== GitHub Releases App Self-Updater ===== */
 var appUpdateState = {
-  config: { current_version: "0.2.0", github_repo: "", auto_check: true },
+  config: { current_version: "0.2.4", github_repo: "NebulaHina/APL", auto_check: true },
   lastCheck: null,
+  promptedOnStartup: false,
 };
 
 async function initAppUpdateBanner() {
@@ -8174,8 +8175,8 @@ async function initAppUpdateBanner() {
       appUpdateState.config = cfg;
       if ($("sidebarVerText")) $("sidebarVerText").textContent = `v${cfg.current_version}`;
       if ($("sidebarVerAct")) $("sidebarVerAct").textContent = currentLang === "zh" ? "🚀 檢查更新" : "🚀 更新確認";
-      if (cfg.github_repo && cfg.auto_check) {
-        setTimeout(() => checkGitHubAppUpdate(false), 5000);
+      if (cfg.github_repo && cfg.auto_check !== false) {
+        setTimeout(() => checkGitHubAppUpdate(false), 1200);
       }
     }
   } catch (_) {}
@@ -8200,6 +8201,10 @@ window.checkGitHubAppUpdate = async (manual = false) => {
           ? `🚀 發現新版本 v${res.latest_version}！點擊左下角版本列即可更新✦`
           : `🚀 新バージョン v${res.latest_version} が見つかりました✦`
       );
+      if (!manual && !appUpdateState.promptedOnStartup && !$("appUpdateModalBg")) {
+        appUpdateState.promptedOnStartup = true;
+        openAppUpdateModal();
+      }
     } else if ($("sidebarVerBadge")) {
       $("sidebarVerBadge").style.display = "none";
     }
