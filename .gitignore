@@ -1,0 +1,30 @@
+# Rust build artifacts & binaries (upload compiled .exe & Setup.exe to GitHub Releases)
+/target/
+/*.exe
+*.exe.new
+*.pdb
+/installer/Output/
+
+# WebView2 runtime cache (never commit browser profiles/cookies!)
+*.WebView2/
+
+# Personal user data, exports & runtime state
+/data/profiles/
+/data/apply_update.cmd
+/data/app_settings.json
+/data/update_config.json
+/data/cache/
+/data/wiki/sync_status.json
+/data/wiki/pack_status.json
+/data/wiki/remote_sig.json
+/data/wiki/precache.log
+/data/wiki/__pycache__/
+/exports/
+/maps/
+
+# Temp & OS files
+*.log
+*.tmp
+__pycache__/
+.DS_Store
+Thumbs.db

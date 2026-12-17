@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AzurPromilia Lab ✦ 藍色星原・旅謠 工具箱</title>
+  <link rel="icon" type="image/png" href="/static/icon.png" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-icon" src="/static/icon.png" alt="AzurPromilia Lab Icon" />
+        <div>
+          <div class="brand-title">AzurPromilia Lab</div>
+          <div class="brand-sub" data-i18n="brand_sub">藍色星原・旅謠 工具箱</div>
+        </div>
+      </div>
+
+      <div class="profile-box">
+        <label>
+          <span data-i18n="lbl_account">觀測帳號</span>
+          <span class="jp-pill" data-i18n="lbl_jp_pill">全服適用</span>
+        </label>
+        <select id="profileSelect" class="select"></select>
+        <button id="btnNewProfile" class="btn btn-sm" style="width:100%" data-i18n="btn_new_uid">＋ 新增 UID 帳號</button>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-group" data-i18n="grp_gacha">観測・ガチャ</div>
+        <div class="nav-tree">
+          <button class="nav-btn active" data-view="dashboard" data-i18n="nav_dashboard">✦ 統計ダッシュボード</button>
+          <button class="nav-btn" data-view="history" data-i18n="nav_history">📜 観測履歴一覧</button>
+          <button class="nav-btn" data-view="ocr" data-i18n="nav_ocr">📷 OCR 採集</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_dex">図鑑</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="dex" data-i18n="nav_dex">📖 キャラ図鑑</button>
+          <button class="nav-btn" data-view="kibodex" data-i18n="nav_kibodex">🐾 キボ図鑑</button>
+          <button class="nav-btn" data-view="gearset" data-i18n="nav_gearset">🛡️ 装備セット図鑑</button>
+          <button class="nav-btn" data-view="anima" data-i18n="nav_anima">✨ 靈子圖鑑 (77)</button>
+          <button class="nav-btn" data-view="factors" data-i18n="nav_factors">🧬 奇波因子 (122)</button>
+          <button class="nav-btn" data-view="blessings" data-i18n="nav_blessings">🌟 星祝圖鑑 (76)</button>
+          <button class="nav-btn" data-view="food" data-i18n="nav_food">🍳 料理食譜 (77)</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_egg">タマゴ</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="egg" data-i18n="nav_egg">🥚 タマゴと孵化</button>
+          <button class="nav-btn" data-view="eggroute" data-i18n="nav_eggroute">📍 タマゴの取得ルート</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_explore">探索</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="map" data-i18n="nav_map">🗺️ 探索マップ</button>
+          <button class="nav-btn" data-view="shinyroute" data-i18n="nav_shinyroute">✨ キボ厳選ルート</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_team">編成と相性</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="team" data-i18n="nav_team">⚔️ 属性相性・編成カバー率</button>
+          <button class="nav-btn" data-view="gear" data-i18n="nav_gear">🛡️ 装備ダメージ最適化</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_kf">キボファイト</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="kibofight" data-i18n="nav_kf">⚔️ 編成ビルダー</button>
+          <button class="nav-btn" data-view="kftier" data-i18n="nav_kftier">🏆 キボのティア</button>
+          <button class="nav-btn" data-view="kfteams" data-i18n="nav_kfteams">📋 編成一覧・星冠杯ルール</button>
+          <button class="nav-btn" data-view="kfskills" data-i18n="nav_kfskills">💥 技の威力表</button>
+          <button class="nav-btn" data-view="kfopp" data-i18n="nav_kfopp">👥 対戦相手の編成</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_calc">ガチャと計算</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="pitycalc" data-i18n="nav_pity">⭐ 天井・確率計算</button>
+          <button class="nav-btn" data-view="market" data-i18n="nav_market">📈 取引所の値上がり計算</button>
+          <button class="nav-btn" data-view="expcalc" data-i18n="nav_expcalc">⚡ 経験値計算機</button>
+          <button class="nav-btn" data-view="fieldexp" data-i18n="nav_fieldexp">🍎 討伐経験値</button>
+          <button class="nav-btn" data-view="talentplan" data-i18n="nav_talentplan">💎 潜在能力プランナー</button>
+        </div>
+
+        <div class="nav-group" data-i18n="grp_sys">読みもの・システム</div>
+        <div class="nav-tree">
+          <button class="nav-btn" data-view="guide" data-i18n="nav_guide">📘 ガイド・アプリについて</button>
+          <button class="nav-btn" data-view="backup" data-i18n="nav_backup">💾 JSON / UIGF 管理</button>
+        </div>
+      </nav>
+
+      <div class="sidebar-controls">
+        <div class="lang-toggle theme-toggle" title="深色 / 亮色主題">
+          <button id="btnThemeDark" class="lang-btn active" data-theme-btn="dark" data-i18n="theme_dark">🌙 深色</button>
+          <button id="btnThemeLight" class="lang-btn" data-theme-btn="light" data-i18n="theme_light">☀️ 亮色</button>
+        </div>
+        <div class="lang-toggle" title="繁體中文 / 日本語">
+          <button id="btnLangZh" class="lang-btn" data-lang="zh">繁中</button>
+          <button id="btnLangJa" class="lang-btn active" data-lang="ja">日本語</button>
+        </div>
+        <div class="sidebar-action-row">
+          <button id="btnOpenSync" class="btn btn-sm sidebar-sync-btn" data-i18n="btn_sync_center">🔄 同步資料</button>
+          <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
+        </div>
+        <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" title="GitHub Releases 版本檢查與更新">
+          <span id="sidebarVerText">v0.2.0</span>
+          <span class="sidebar-ver-sep">·</span>
+          <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
+          <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer" data-i18n-html="sidebar_footer">
+        Rust Native ✦ 不干涉遊戲記憶體<br />
+        Windows WinRT 日文 OCR + HSV<br />
+        支援 UIGF v4.0 標準匯出
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="topbar">
+        <div class="page-title">
+          <span id="pageTitleText">統計ダッシュボード</span>
+          <span id="demoBadge" class="demo-badge" style="display:none">デモデータ表示中</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btnExportPng" class="btn btn-gold" data-i18n="btn_png">🖼️ PNG 戦績長図</button>
+          <button id="btnExportJson" class="btn" data-i18n="btn_export">📤 UIGF JSON</button>
+          <button id="btnQuickImport" class="btn btn-primary" data-i18n="btn_import">📥 JSON 読込</button>
+          <input id="jsonFileInput" type="file" accept=".json" style="display:none" />
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- View 1: Dashboard -->
+        <section id="view-dashboard" class="view active">
+          <div class="kpi-grid">
+            <div class="card kpi-card" style="--card-glow:#818cf8">
+              <div class="kpi-label" data-i18n="kpi_total_lbl">累計觀測次數</div>
+              <div class="kpi-value" id="kpiTotal">0</div>
+              <div class="kpi-sub" id="kpiBreakdown">★5: 0 / ★4: 0 / ★3: 0</div>
+            </div>
+            <div class="card kpi-card" style="--card-glow:#fbbf24">
+              <div class="kpi-label" data-i18n="kpi_five_lbl">★5 獲得數・出貨率</div>
+              <div class="kpi-value" id="kpiFive" style="color:var(--gold)">0</div>
+              <div class="kpi-sub" id="kpiRate">綜合出貨率 0.00%</div>
+            </div>
+            <div class="card kpi-card" style="--card-glow:#c084fc">
+              <div class="kpi-label" data-i18n="kpi_avg_lbl">★5 平均出貨抽數</div>
+              <div class="kpi-value" id="kpiAvg">0.0</div>
+              <div class="kpi-sub" data-i18n="kpi_avg_sub">越低代表運氣越好</div>
+            </div>
+            <div class="card kpi-card" style="--card-glow:#f472b6">
+              <div class="kpi-label" data-i18n="kpi_grade_lbl">星運等級評價</div>
+              <div class="grade-badge" id="kpiGrade">-</div>
+              <div class="kpi-sub" id="kpiGradeLabel" data-i18n="kpi_no_data">尚無資料</div>
+            </div>
+          </div>
+
+          <div id="emptyHero" class="card empty-hero" style="display:none">
+            <img src="/static/icon.png" alt="AzurPromilia Lab" class="empty-hero-icon" />
+            <div>
+              <div class="empty-hero-title" data-i18n="empty_title">尚未有觀測紀錄</div>
+              <div class="empty-hero-desc" data-i18n="empty_desc">
+                使用遊戲「履歷」OCR 自動採集，或匯入現有的 UIGF JSON 檔案，這裡就會顯示保底計數、★5 出貨統計與星運評價✦
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+                <button id="btnGoOcr" class="btn btn-primary" data-i18n="empty_btn_ocr">📷 前往 OCR 採集</button>
+                <button id="btnHeroImport" class="btn" data-i18n="empty_btn_imp">📥 匯入 JSON 檔案</button>
+                <button id="btnHeroDemo" class="btn btn-sm" style="opacity:0.82" data-i18n="empty_btn_demo">✨ 載入範例資料預覽</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="poolGrid" class="pool-grid"></div>
+        </section>
+
+        <!-- View 2: History -->
+        <section id="view-history" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div class="filter-bar">
+              <select id="filterPool" class="select" style="width:200px">
+                <option value="all" data-i18n="hist_all_pools">全部卡池</option>
+              </select>
+              <select id="filterRank" class="select" style="width:140px">
+                <option value="all" data-i18n="hist_all_ranks">全部稀有度</option>
+                <option value="5" data-i18n="hist_r5">僅 ★5</option>
+                <option value="4" data-i18n="hist_r4">僅 ★4</option>
+                <option value="3" data-i18n="hist_r3">僅 ★3</option>
+              </select>
+              <input id="filterSearch" class="input" style="width:220px" data-i18n-ph="hist_search_ph" placeholder="搜尋角色／星靈名稱…" />
+              <div style="flex:1"></div>
+              <button id="btnClearProfileHist" class="btn btn-danger btn-sm">🗑️ 清除本帳號紀錄</button>
+              <button id="btnManualAdd" class="btn btn-primary btn-sm" data-i18n="hist_manual_add">＋ 手動新增 1 筆</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="th_pool">觀測卡池</th>
+                    <th data-i18n="th_rank">星級</th>
+                    <th data-i18n="th_name">名稱</th>
+                    <th data-i18n="th_time">時間</th>
+                    <th data-i18n="th_src">來源</th>
+                    <th style="width:46px"></th>
+                  </tr>
+                </thead>
+                <tbody id="historyTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 3: OCR Studio -->
+        <section id="view-ocr" class="view">
+          <div class="ocr-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div>
+                  <div style="font-size:15px;font-weight:700" data-i18n="ocr_sec1">1. 辨識區域校準（自動對應 1080p / 2K）</div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px" data-i18n="ocr_sec1_sub">
+                    載入抽卡紀錄截圖，拖曳紅藍框線對齊清單區域並儲存座標。
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button id="btnSnapScreen" class="btn btn-sm" data-i18n="ocr_snap">🖥️ 擷取螢幕</button>
+                  <button id="btnUploadShot" class="btn btn-sm btn-primary" data-i18n="ocr_upload">🖼️ 載入截圖</button>
+                  <input id="shotFileInput" type="file" accept="image/*" style="display:none" />
+                </div>
+              </div>
+
+              <div class="tool-pills">
+                <button class="tool-pill active" data-tool="list_box" data-i18n="ocr_tool_list">🟦 紀錄清單框（拖曳）</button>
+                <button class="tool-pill" data-tool="page_box" data-i18n="ocr_tool_page">🟪 頁碼區域框（拖曳）</button>
+                <button class="tool-pill" data-tool="uid_box" data-i18n="ocr_tool_uid">🟢 UID 區域框（拖曳）</button>
+                <button class="tool-pill" data-tool="next_btn" data-i18n="ocr_tool_next">🟡 下一頁按鈕（點擊）</button>
+              </div>
+
+              <div class="canvas-stage" id="canvasStage">
+                <canvas id="roiCanvas" style="display:none"></canvas>
+                <div id="canvasEmpty" class="canvas-empty" data-i18n-html="ocr_canvas_empty">
+                  尚未載入截圖。<br />
+                  點擊上方 <strong>「🖼️ 載入截圖」</strong> 或 <strong>「🖥️ 擷取螢幕」</strong>，<br />
+                  即可直接在圖片上拖曳對齊抽卡紀錄區域✦
+                </div>
+              </div>
+
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <label style="font-size:12px;color:var(--muted)" data-i18n="ocr_rows_lbl">每頁行數:</label>
+                <input id="roiRows" type="number" min="1" max="12" value="5" class="input" style="width:76px" />
+                <label style="font-size:12px;color:var(--muted)" data-i18n="ocr_delay_lbl">翻頁間隔(秒):</label>
+                <input id="roiDelay" type="number" step="0.1" min="0.3" max="3.0" value="0.85" class="input" style="width:84px" />
+                <div style="flex:1"></div>
+                <button id="btnResetRoi" class="btn btn-sm" data-i18n="ocr_reset_roi">🎯 日服 16:9 預設座標</button>
+                <button id="btnSaveRoi" class="btn btn-sm" data-i18n="ocr_save_roi">💾 儲存座標</button>
+                <button id="btnDetectUid" class="btn btn-sm" style="border-color:rgba(52,211,153,0.55);color:#34d399" data-i18n="ocr_detect_uid">🆔 識別 UID 建檔</button>
+                <button id="btnTestOcr" class="btn btn-sm btn-gold" data-i18n="ocr_test">🔍 測試辨識此圖</button>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <div class="card" style="display:flex;flex-direction:column;gap:12px">
+                <div style="font-size:15px;font-weight:700" data-i18n="ocr_sec2">2. 自動翻頁 OCR 採集</div>
+                <div style="font-size:12px;color:var(--muted);line-height:1.6" data-i18n="ocr_sec2_sub">
+                  開啟遊戲「觀測紀錄」第 1 頁後按下開始，3 秒後會自動辨識並翻頁。（若遊戲以系統管理員啟動，本工具也請以系統管理員執行）
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 100px;gap:10px">
+                  <div>
+                    <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px" data-i18n="ocr_pool_lbl">目標卡池</label>
+                    <select id="ocrPoolSelect" class="select"></select>
+                  </div>
+                  <div>
+                    <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px" data-i18n="ocr_maxp_lbl">最大頁數</label>
+                    <input id="ocrMaxPages" type="number" min="1" max="500" value="50" class="input" />
+                  </div>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cbd5e1;cursor:pointer">
+                  <input id="chkStopCaughtUp" type="checkbox" checked />
+                  <span data-i18n="ocr_caughtup">追上既有紀錄時自動停止（補齊即停／取消勾選則掃描至最後一頁）</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#34d399;cursor:pointer">
+                  <input id="chkAutoUid" type="checkbox" checked />
+                  <span data-i18n="ocr_autouid">🆔 自動識別畫面 UID 並存檔至對應帳號（新 UID 自動建檔）</span>
+                </label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button id="btnStartAuto" class="btn btn-primary" style="flex:1" data-i18n="ocr_btn_auto">▶ 自動翻頁採集</button>
+                  <button id="btnStartWatch" class="btn btn-gold" style="flex:1" data-i18n="ocr_btn_watch">🖐️ 手動翻頁常時監視</button>
+                  <button id="btnStopAuto" class="btn btn-danger" data-i18n="ocr_btn_stop">■ 停止</button>
+                </div>
+                <div id="ocrLogBox" class="log-box" data-i18n="ocr_log_wait">待機中… 請先校準座標後再開始採集。</div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <div style="font-size:14px;font-weight:700" data-i18n="ocr_preview_title">測試 OCR 辨識結果預覽</div>
+                  <button id="btnCommitTest" class="btn btn-sm btn-primary" style="display:none" data-i18n="ocr_commit">＋ 儲存此辨識結果</button>
+                </div>
+                <div id="ocrTestResult" style="font-size:12.5px;color:var(--muted);line-height:1.6" data-i18n="ocr_preview_hint">
+                  點擊「🔍 測試辨識此圖」後，會以 HSV 色相判定 ★5/★4/★3 並顯示日文 OCR 辨識結果。
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 5: Character Dex -->
+        <section id="view-dex" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div class="filter-bar">
+              <input id="dexSearch" class="input" style="width:200px" data-i18n-ph="dex_search_ph" placeholder="搜尋角色名稱…" />
+              <select id="dexRarity" class="select" style="width:120px">
+                <option value="all" data-i18n="dex_all_r">全部星級</option>
+                <option value="5" data-i18n="hist_r5">僅 ★5</option>
+                <option value="4" data-i18n="hist_r4">僅 ★4</option>
+              </select>
+              <select id="dexRole" class="select" style="width:130px">
+                <option value="all" data-i18n="dex_all_role">全部職業</option>
+                <option value="猛攻">猛攻</option>
+                <option value="支援">支援</option>
+                <option value="爆発">爆發</option>
+                <option value="破壊">破壞</option>
+                <option value="増幅">增幅</option>
+              </select>
+              <select id="dexElement" class="select" style="width:130px">
+                <option value="all" data-i18n="opt_all_el">全元素</option>
+              </select>
+              <div style="flex:1"></div>
+              <span id="dexCount" style="font-size:12px;color:var(--muted)">0 名</span>
+            </div>
+            <div id="charGrid" class="char-grid"></div>
+          </div>
+        </section>
+
+        <!-- View 6: Element Matrix & Team Coverage -->
+        <section id="view-team" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:16px;font-weight:700" data-i18n="team_title">⚔️ 編隊覆蓋率分析（元素缺口檢查・3 人小隊）</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px" data-i18n="team_sub">依角色主／副元素自動計算對全 10 元素的最大倍率與最佳補位角色。</div>
+              </div>
+              <button id="btnTeamClear" class="btn btn-sm btn-danger" data-i18n="team_clear">清空編隊</button>
+            </div>
+            <div id="teamSlots" class="team-slots"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div style="font-size:13.5px;font-weight:700" id="covHeadline">弱點覆蓋率：0 / 9 元素</div>
+              <div style="font-size:12px;color:var(--accent)" id="covRecommend"></div>
+            </div>
+            <div id="covGrid" class="cov-grid"></div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:12px">
+            <div style="font-size:15px;font-weight:700" data-i18n="matrix_title">10×10 元素相剋表（列＝我方攻擊 → 欄＝敵方元素｜克制 1.25× / 被克 0.75×）</div>
+            <div class="table-wrap">
+              <table id="matrixTable" class="matrix-table"></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 7: Gear Optimizer (Synced with azupuro.com/gear/optimize/) -->
+        <section id="view-gear" class="view">
+          <div class="gopt-layout">
+            <!-- Left Control Panel -->
+            <div class="card gopt-sidebar">
+              <div class="gopt-sec-title" data-i18n="gopt_hero">角色選擇</div>
+              <div id="goptHeroHeader" class="gopt-hero-header"></div>
+              <div id="goptHeroGrid" class="gopt-hero-grid"></div>
+
+              <div class="gopt-sec-title" style="margin-top:8px" data-i18n="gopt_anima">星靈（アニマ）</div>
+              <div id="goptAnimaPicker"></div>
+
+              <div class="gopt-sec-title" style="margin-top:8px" data-i18n="gopt_asc">突破階段</div>
+              <div id="goptAscBtns" class="gopt-seg-row">
+                <button class="gopt-seg active" data-asc="0">0</button>
+                <button class="gopt-seg" data-asc="1">1</button>
+                <button class="gopt-seg" data-asc="2">2</button>
+                <button class="gopt-seg" data-asc="3">3</button>
+                <button class="gopt-seg" data-asc="4">4</button>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+                <div class="stat-field"><label data-i18n="gopt_hlv">角色等級</label><input id="goptHeroLv" type="number" min="1" max="100" value="100" class="input" /></div>
+                <div class="stat-field"><label data-i18n="gopt_alv">星靈等級</label><input id="goptAnimaLv" type="number" min="1" max="100" value="100" class="input" /></div>
+              </div>
+
+              <div class="gopt-sec-title" style="margin-top:8px" data-i18n="gopt_cond">納入計算的條件</div>
+              <div id="goptCondBtns" class="gopt-cond-col">
+                <button class="gopt-cond-btn" data-cond="1" data-i18n="gopt_cond1">僅常駐生效效果</button>
+                <button class="gopt-cond-btn active" data-cond="2" data-i18n="gopt_cond2">含施放技能觸發效果</button>
+                <button class="gopt-cond-btn" data-cond="3" data-i18n="gopt_cond3">含受擊與極限閃避效果</button>
+              </div>
+
+              <div class="gopt-sec-title" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">
+                <span data-i18n="gopt_excluded">排除未持有裝備</span>
+                <button id="btnGoptClearExcl" class="btn btn-sm" style="padding:2px 8px;font-size:11px" data-i18n="btn_reset">重設</button>
+              </div>
+              <div id="goptExclList" style="font-size:11.5px;color:var(--muted);line-height:1.5" data-i18n="gopt_excl_hint">點擊右側裝備卡片上的 ✕ 即可排除未持有裝備並即時重算。</div>
+            </div>
+
+            <!-- Right Results Panel -->
+            <div class="gopt-main">
+              <div class="card" style="display:flex;flex-direction:column;gap:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                  <div style="font-size:16px;font-weight:700" data-i18n="gopt_top5">✦ 最佳配裝上位 5 案（武器・頭・胴・腳・指輪）</div>
+                  <div id="goptRecNote" style="font-size:12px;color:var(--accent)"></div>
+                </div>
+                <div class="table-wrap">
+                  <table class="gopt-table">
+                    <thead>
+                      <tr>
+                        <th style="width:54px" data-i18n="gopt_rank">順位</th>
+                        <th data-i18n="slot_0">武器</th>
+                        <th data-i18n="slot_1">頭</th>
+                        <th data-i18n="slot_2">胴</th>
+                        <th data-i18n="slot_3">腳</th>
+                        <th data-i18n="slot_4">指輪</th>
+                        <th style="width:120px;text-align:right" data-i18n="gopt_dmg">預期總傷</th>
+                      </tr>
+                    </thead>
+                    <tbody id="goptTopTbody"></tbody>
+                  </table>
+                </div>
+                <div style="font-size:11.5px;color:var(--muted)" data-i18n="gopt_tip">提示：點選任一排名可檢視下方詳細面板與技能傷害佔比；高亮格代表與第 1 名不同的部位。</div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:12px">
+                <div style="font-size:15px;font-weight:700" id="goptDetailTitle">第 1 名詳細數據</div>
+                <div class="gopt-detail-grid">
+                  <div>
+                    <div style="font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px" data-i18n="gopt_stats">面板數值對比</div>
+                    <table class="gopt-stat-table">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th data-i18n="gopt_st_base">裝備前</th>
+                          <th data-i18n="gopt_st_eq">裝備後</th>
+                          <th data-i18n="gopt_st_bat">戰鬥中</th>
+                        </tr>
+                      </thead>
+                      <tbody id="goptStatTbody"></tbody>
+                    </table>
+                  </div>
+                  <div>
+                    <div style="font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px" data-i18n="gopt_skill_share">各技能傷害佔比</div>
+                    <div id="goptSkillBars" style="display:flex;flex-direction:column;gap:9px"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Egg Hatching Calculator -->
+        <!-- View: Kibo Eggs & Hatching (1:1 azupuro.com/eggs/) -->
+        <section id="view-egg" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px">
+            <div>
+              <div style="font-size:18px;font-weight:800;color:#fff" id="egPageTitle">🥚 奇波蛋（タマゴ）與孵化圖鑑</div>
+              <div id="egPageSub" style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.55">
+                點擊任一奇波蛋可查看會孵出的奇波、精確機率、地區差異與入手方式；也可切換「從奇波找蛋」反查目標奇波該去哪裡撿蛋（同步 azupuro.com）。
+              </div>
+            </div>
+
+            <!-- Top Mode Tabs + Search -->
+            <div class="eg-topbar">
+              <div class="eg-mode-tabs">
+                <button type="button" class="eg-mode-btn active" id="egModeEgg" onclick="egSetMode('egg')">🥚 從蛋找奇波</button>
+                <button type="button" class="eg-mode-btn" id="egModeKibo" onclick="egSetMode('kibo')">🐾 從奇波找蛋</button>
+                <button type="button" class="eg-mode-btn" id="egModeRoute" onclick="switchView('eggroute')">📍 取得路線</button>
+              </div>
+              <input id="egSearchInput" class="input" style="max-width:300px" placeholder="搜尋蛋名或奇波名稱…" />
+            </div>
+
+            <!-- Mode A: Browse by Egg -->
+            <div id="egByEggWrap" style="display:flex;flex-direction:column;gap:16px">
+              <div class="eg-browser">
+                <div class="eg-cat-sidebar" id="egCatSidebar"></div>
+                <div class="eg-grid" id="egEggGrid"></div>
+              </div>
+              <div id="egDetailCard" class="eg-detail-card"></div>
+            </div>
+
+            <!-- Mode B: Reverse lookup by Kibo -->
+            <div id="egByKiboWrap" style="display:none;flex-direction:column;gap:16px">
+              <div id="egKiboGrid" class="eg-kibo-picker"></div>
+              <div id="egKiboDetail" class="eg-detail-card"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Interactive Map Viewer (with In-App Download & Real Pins) -->
+        <!-- View: Interactive Map (1:1 azupuro.com/map/ Left Tree Panel + Official Game Icons) -->
+        <section id="view-map" class="view">
+          <div class="bmap-shell">
+            <!-- Left Tree Filter Sidebar -->
+            <div class="bmap-side">
+              <div class="bmap-areas" id="mapAreaPills">
+                <button type="button" class="bmap-area-card active" data-map="sprout_valley">
+                  <span class="bmap-area-name" id="bmAreaName0">新芽山谷</span>
+                  <span class="bmap-area-cnt" id="bmAreaCnt0">4,571 地點</span>
+                </button>
+                <button type="button" class="bmap-area-card" data-map="felis">
+                  <span class="bmap-area-name" id="bmAreaName1">弗利斯</span>
+                  <span class="bmap-area-cnt" id="bmAreaCnt1">3,604 地點</span>
+                </button>
+                <button type="button" class="bmap-area-card" data-map="charle_village">
+                  <span class="bmap-area-name" id="bmAreaName2">夏露露村</span>
+                  <span class="bmap-area-cnt" id="bmAreaCnt2">87 地點</span>
+                </button>
+              </div>
+              <select id="mapSelect" class="select" style="display:none">
+                <option value="sprout_valley">新芽山谷 / 芽吹の谷 (100000)</option>
+                <option value="felis">弗利斯 / フリス (101000)</option>
+                <option value="charle_village">夏露露村 / シャルル村 (200000)</option>
+              </select>
+
+              <input id="mapPointSearch" class="input bmap-search" placeholder="🔍 依名稱搜尋（例：寶箱、星脈、奇波）…" />
+
+              <div class="bmap-presets">
+                <button type="button" class="bmap-preset-btn" id="btnMapOnlyExplore" onclick="mapPresetExplore()">只看探索</button>
+                <button type="button" class="bmap-preset-btn" id="btnMapHideAll" onclick="mapPresetHideAll()">全部隱藏</button>
+                <button type="button" id="btnMapDownload" class="bmap-preset-btn gold" data-i18n="map_dl" title="下載或更新離線地圖">⬇️ 下載</button>
+                <button id="btnMapLoad" style="display:none"></button>
+              </div>
+
+              <div class="bmap-tabs">
+                <button type="button" class="bmap-tab active" id="bmTabItems" onclick="mapSetSideTab('items')">項目</button>
+                <button type="button" class="bmap-tab" id="bmTabFavs" onclick="mapSetSideTab('favs')">我的收藏 <span id="bmFavNum">0</span></button>
+              </div>
+
+              <div id="mapCatBar" class="bmap-tree"></div>
+
+              <div class="bmap-side-footer">
+                <span id="bmFooterLbl">地圖顯示中的地點</span>
+                <strong id="bmShownCount">0 / 0</strong>
+              </div>
+            </div>
+
+            <!-- Right Full-Height Map Stage -->
+            <div class="bmap-main">
+              <div id="mapViewport" class="map-viewport bmap-viewport">
+                <div id="mapStage" class="map-stage">
+                  <img id="mapImg" alt="Map" style="display:none;pointer-events:none" />
+                  <div id="mapDataPinsLayer" style="position:absolute;inset:0;pointer-events:none"></div>
+                  <div id="mapPinsLayer" style="position:absolute;inset:0;pointer-events:none"></div>
+                </div>
+                <div id="mapHint" class="canvas-empty" style="position:relative;z-index:2;padding-top:220px">
+                  正在載入高清探索大圖… 若尚未下載請點擊左側 <strong>「⬇️ 下載」</strong> ✦
+                </div>
+
+                <!-- Top-Right Floating Action Buttons (matches azupuro.com/map/) -->
+                <div class="bmap-float-tr">
+                  <button type="button" id="btnMapReset" class="bmap-float-btn" data-i18n="map_reset">顯示全圖</button>
+                  <button type="button" id="btnMapClearPins" class="bmap-float-btn" data-i18n="map_clear_pins">清除自訂標記</button>
+                </div>
+
+                <!-- Bottom-Right Vertical Zoom Stack -->
+                <div class="bmap-zoom-stack">
+                  <button type="button" id="btnMapZoomIn" class="ht-zoom-btn" title="放大">＋</button>
+                  <button type="button" id="btnMapZoomOut" class="ht-zoom-btn" title="縮小">－</button>
+                  <span id="mapZoomBadge" class="ht-zoom-pct">100%</span>
+                </div>
+
+                <!-- Bottom-Left Selected Pin Detail Card -->
+                <div id="mapPinCard" class="bmap-pin-card" style="display:none"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Kibo Fight Builder (Synced with azupuro.com/kibo-duel/ - 208 Kibos!) -->
+        <section id="view-kibofight" class="view">
+          <div class="kd-layout">
+            <!-- Left Inspector -->
+            <div class="card kd-inspector" id="kdInspector">
+              <div style="color:var(--muted);font-size:13px;padding:24px 8px;text-align:center">點選中間任一奇波即可檢視 3 個對決技能與特性✦</div>
+            </div>
+
+            <!-- Center 208 Kibo Browser -->
+            <div class="card kd-browser">
+              <div class="kd-toolbar">
+                <input id="kdSearch" class="input" style="flex:1;min-width:160px" placeholder="搜尋奇波名稱 / 技能名 / 效果…" />
+                <span id="kdCount" class="kd-count-pill">208 隻</span>
+                <select id="kdSort" class="select" style="width:150px">
+                  <option value="cost_asc" data-i18n="kd_sort_ca">Cost 低 → 高</option>
+                  <option value="cost_desc" data-i18n="kd_sort_cd">Cost 高 → 低</option>
+                  <option value="ult_desc" data-i18n="kd_sort_ud">大招威力 高 → 低</option>
+                  <option value="no_asc" data-i18n="kd_sort_no">圖鑑編號 排序</option>
+                </select>
+              </div>
+              <div id="kdElBar" class="kd-chip-bar"></div>
+              <div class="kd-filter-row">
+                <div id="kdRoleBar" class="kd-chip-bar"></div>
+                <div id="kdCostBar" class="kd-chip-bar"></div>
+              </div>
+              <div id="kdGrid" class="kd-grid"></div>
+            </div>
+
+            <!-- Right Team Panel -->
+            <div class="card kd-team-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div style="font-size:15px;font-weight:700" data-i18n="kd_my_team">目前編隊</div>
+                <button id="btnKdClear" class="btn btn-sm btn-danger" data-i18n="kd_clear_all">全部移除</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 0">
+                <div style="font-size:20px;font-weight:800" id="kdTeamCount">0 / 8</div>
+                <div style="font-size:14px;font-weight:700;color:var(--gold)" id="kdTeamCost">Cost 0 / 30</div>
+              </div>
+              <div id="kdTeamSlots" class="kd-slots"></div>
+              <div class="gopt-sec-title" style="margin-top:8px" data-i18n="kd_role_stat">定位分佈</div>
+              <div id="kdRoleStats" class="kd-role-stats"></div>
+              <div class="gopt-sec-title" style="margin-top:8px" data-i18n="kd_el_stat">屬性分佈</div>
+              <div id="kdElStats" class="kd-el-stats"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Gacha Pity Probability Calculator -->
+        <!-- View: Gacha Probability & Pity Calculator (1:1 azupuro.com/gacha/) -->
+        <section id="view-pitycalc" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px;max-width:1060px">
+            <div>
+              <div style="font-size:18px;font-weight:800;color:#fff" id="gcTitle">⭐ 觀測機率・保底天井計算機</div>
+              <div id="gcSub" style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.6">
+                輸入目前未出 ★5 的已抽次數與接下來要抽的次數，即可算出出 ★5 機率與距離天井的剩餘抽數。★5 基礎機率為角色 0.8%、靈子 1.2%，天井分別為 90 抽與 80 抽。
+              </div>
+            </div>
+
+            <div class="gc-info-bar" id="gcGemNote">
+              觀測 1 次需消耗 160 個秘虹晶（1 個星虹可兌換 1 個秘虹晶）。
+            </div>
+
+            <!-- Main Calculator Box -->
+            <div class="gc-panel">
+              <div class="gc-field">
+                <div class="gc-label" id="gcPoolLbl">選擇卡池</div>
+                <div class="gc-pool-tabs" id="gcPoolTabs">
+                  <button type="button" class="gc-tab-btn" data-gpool="char" id="gcTabChar">角色</button>
+                  <button type="button" class="gc-tab-btn active" data-gpool="anima" id="gcTabAnima">靈子</button>
+                </div>
+                <div class="gc-hint" id="gcPoolHint">以絆心觀測・恆序觀測（靈子）機率計算。</div>
+              </div>
+
+              <div class="gc-inputs-row">
+                <div class="gc-field">
+                  <label class="gc-label" for="pcCurPity" id="gcCurLbl">★5 未出次數</label>
+                  <div class="gc-num-wrap">
+                    <input id="pcCurPity" type="number" min="0" max="79" value="0" class="input gc-num-input" />
+                    <span class="gc-unit" id="gcUnit1">抽</span>
+                  </div>
+                  <div class="gc-hint" id="gcCurHint">自上次獲得 ★5 後累計已抽次數。</div>
+                </div>
+
+                <div class="gc-field">
+                  <label class="gc-label" for="pcPulls" id="gcPullsLbl">接下來要抽的次數</label>
+                  <div class="gc-num-wrap">
+                    <input id="pcPulls" type="number" min="1" max="500" value="30" class="input gc-num-input" />
+                    <span class="gc-unit" id="gcUnit2">抽</span>
+                  </div>
+                  <div class="gc-hint" id="gcPullsHint">輸入預計投入的抽數（1 抽 = 160 秘虹晶）。</div>
+                </div>
+              </div>
+
+              <!-- Highlighted Result Banner -->
+              <div class="gc-result-box">
+                <div class="gc-result-main">
+                  <span class="gc-result-pct" id="gcMainPct">30.38%</span>
+                  <span class="gc-result-desc" id="gcMainDesc">抽 30 回至少出 1 隻 ★5 的機率</span>
+                </div>
+                <div class="gc-result-sub" id="gcRemainLine">距離天井還剩 80 回。平均來說，再抽 46.7 回會出 ★5。</div>
+                <div class="gc-result-sub" id="gcGemLine">抽到天井所需的秘虹晶為 12,800 個。</div>
+              </div>
+
+              <!-- Probability by Pull Count Table -->
+              <div>
+                <div class="gc-section-title" id="gcTableTitle">依抽數別的機率</div>
+                <div style="overflow-x:auto">
+                  <table class="gc-table">
+                    <thead>
+                      <tr>
+                        <th id="gcThPulls">接下來抽數</th>
+                        <th id="gcThProb">出 ★5 機率</th>
+                        <th id="gcThGems">秘虹晶</th>
+                      </tr>
+                    </thead>
+                    <tbody id="gcStepTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- How It Works Section -->
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="gc-how-head">
+                <span style="color:var(--gold)">✦</span>
+                <span id="gcHowTitle">這個計算機的運作方式</span>
+                <span class="gc-how-en">HOW IT WORKS</span>
+              </div>
+              <div class="gc-panel" style="gap:14px">
+                <div id="gcHowDesc" style="font-size:13px;color:var(--muted);line-height:1.65">
+                  單抽 ★5 基礎機率為：角色 0.8%、靈子 1.2%。當連續未出 ★5 達到門檻後，機率會逐抽遞增；本計算機將每一抽的機率逐次累乘，精準算出至少出貨 1 次的累計機率。
+                </div>
+                <div style="overflow-x:auto">
+                  <table class="gc-table">
+                    <thead>
+                      <tr>
+                        <th id="gcRuleThPity">★5 未出次數</th>
+                        <th id="gcRuleThChar">角色</th>
+                        <th id="gcRuleThAnima">靈子</th>
+                      </tr>
+                    </thead>
+                    <tbody id="gcRuleTbody"></tbody>
+                  </table>
+                </div>
+                <div id="gcHowFoot" style="font-size:12px;color:var(--muted);line-height:1.6">
+                  從 0 抽開始計算時，出 ★5 的平均抽數約為角色 58.3 抽、靈子 46.7 抽。此為期望值參考，實際仍可能 10 抽內出貨或至保底才出。
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Market / Exchange Price Surge Planner (1:1 azupuro.com/market/) -->
+        <section id="view-market" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
+              <div>
+                <div style="font-size:17px;font-weight:700;color:#fff" data-i18n="mkt_title">📈 交易所漲價利潤計算器（MARKET PLANNER）</div>
+                <div id="mkSubtitle" style="font-size:12.5px;color:var(--muted);margin-top:4px">
+                  選擇今日漲價的商品分類，自動依淨利／單位時間收益／倍率排序最賺錢的製作與料理品項（同步 azupuro.com）。
+                </div>
+              </div>
+              <div id="mkResetBar" class="mk-reset-bar">
+                <span class="mk-reset-pill" id="mkResetBadge">🕒 每日 00:00 更新</span>
+                <span class="mk-reset-countdown" id="mkResetCountdown">距離下次更新 --:--:--</span>
+              </div>
+            </div>
+            <div id="mkResetNotice" class="mk-reset-notice" style="display:none"></div>
+
+            <!-- 今日の値上がり Presets + Custom Tag Picker -->
+            <div class="mk-panel" style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;border:1px solid var(--border)">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-size:13px;font-weight:700" id="mkPresetHeading">今日漲價組合（點選行商手記出現的分類）</div>
+                </div>
+                <button type="button" id="mkClearTags" class="btn btn-sm" style="font-size:11.5px">重置選擇</button>
+              </div>
+              <div id="mkPresetsGrid" class="mk-presets-grid"></div>
+              <div id="mkCustomTagsWrap" class="mk-custom-tags" style="display:none"></div>
+
+              <!-- Surge Rate + Quality + Only-Surged Checkbox -->
+              <div class="mk-controls-row">
+                <div class="mk-ctrl-group">
+                  <label id="mkRateLabel" style="font-size:12px;color:var(--muted)">漲價幅度</label>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <input id="mkSurgeRate" type="number" min="0" max="300" step="1" value="35" class="input" style="width:84px;text-align:right;font-weight:700" />
+                    <span style="font-size:13px;color:var(--muted)">%</span>
+                  </div>
+                </div>
+                <div class="mk-ctrl-group">
+                  <label id="mkQualLabel" style="font-size:12px;color:var(--muted)">料理品質</label>
+                  <div id="mkQualityBar" class="mk-qual-bar"></div>
+                </div>
+                <label class="mk-only-up-chk">
+                  <input type="checkbox" id="mkOnlyUp" />
+                  <span id="mkOnlyUpLabel">只顯示有漲價的商品</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Ranking Table Header + Sort Switcher -->
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div>
+                <div id="mkRankTitle" style="font-size:15.5px;font-weight:700;color:#fff">製作販售最賺錢排行</div>
+                <div id="mkRankMeta" style="font-size:12px;color:var(--muted);margin-top:2px">尚未選擇漲價分類前，依平常價格排序；金額單位為閃耀金幣。</div>
+              </div>
+              <div id="mkSortBar" class="mk-qual-bar">
+                <button type="button" class="mk-seg-btn active" data-sort="gain">淨利潤</button>
+                <button type="button" class="mk-seg-btn" data-sort="perTime">單位時間</button>
+                <button type="button" class="mk-seg-btn" data-sort="ratio">倍率</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="mk-table">
+                <thead>
+                  <tr>
+                    <th style="width:52px;text-align:center" id="mkThRank">順位</th>
+                    <th id="mkThItem">商品</th>
+                    <th id="mkThMats">材料</th>
+                    <th style="text-align:right" id="mkThCost">直接賣材料</th>
+                    <th style="text-align:right" id="mkThSell">製作後販售</th>
+                    <th style="text-align:right" id="mkThGain">淨利潤</th>
+                    <th style="text-align:right" id="mkThTime">製作時間</th>
+                    <th style="text-align:right" id="mkThMetric">倍率</th>
+                  </tr>
+                </thead>
+                <tbody id="mkTbody"></tbody>
+              </table>
+            </div>
+            <div style="display:flex;justify-content:center">
+              <button type="button" id="mkToggleMore" class="btn btn-sm" style="display:none;min-width:220px"></button>
+            </div>
+
+            <!-- Click-to-inspect Material Breakdown Panel -->
+            <div id="mkDetailPanel" class="mk-detail-panel" style="display:none"></div>
+          </div>
+        </section>
+
+        <!-- Stage 2: Kibo Dex (All 208 Kibos with Real Avatars!) -->
+        <section id="view-kibodex" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div class="filter-bar">
+              <input id="kiboSearch" class="input" style="width:220px" placeholder="搜尋奇波名 / 技能…" />
+              <select id="kiboElFilter" class="select" style="width:120px"><option value="all" data-i18n="opt_all_el">全元素</option></select>
+              <select id="kiboRoleFilter" class="select" style="width:130px">
+                <option value="all" data-i18n="opt_all_role">全定位</option>
+                <option value="近接">近接</option>
+                <option value="遠隔">遠隔</option>
+                <option value="生存">生存</option>
+                <option value="回復">回復</option>
+                <option value="支援">支援</option>
+              </select>
+              <select id="kiboCostFilter" class="select" style="width:110px">
+                <option value="all" data-i18n="opt_all_cost">全 Cost</option>
+                <option value="1">Cost 1</option>
+                <option value="2">Cost 2</option>
+                <option value="3">Cost 3</option>
+                <option value="4">Cost 4</option>
+                <option value="5">Cost 5</option>
+              </select>
+              <span id="kiboDexCount" class="kd-count-pill">208</span>
+              <div style="flex:1"></div>
+              <button class="btn btn-sm" onclick="openWikiFolder()" data-i18n="btn_open_wiki">📂 開啟 data/wiki</button>
+              <button class="btn btn-sm btn-primary" onclick="reloadWikiDb()" data-i18n="btn_reload_wiki">🔄 熱重載 JSON</button>
+            </div>
+            <div id="kiboGrid" class="kibo-dex-grid"></div>
+          </div>
+        </section>
+
+        <!-- Stage 2: Gear Dex (87 Real Gears with Icons + 10 Sets) -->
+        <section id="view-gearset" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <div style="font-size:16px;font-weight:700" data-i18n="gearset_title">🛡️ 裝備圖鑑（87 件實裝裝備＋10 套套裝效果）</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input id="gearDexSearch" class="input" style="width:180px" placeholder="搜尋裝備名 / 套裝…" />
+                <select id="gearSlotFilter" class="select" style="width:120px">
+                  <option value="all">全部位</option>
+                  <option value="0">武器</option>
+                  <option value="1">頭</option>
+                  <option value="2">胴</option>
+                  <option value="3">腳</option>
+                  <option value="4">指輪</option>
+                </select>
+                <button class="btn btn-sm" onclick="openWikiFolder()" data-i18n="btn_open_wiki">📂 編輯 JSON</button>
+              </div>
+            </div>
+            <div id="gearSetSummary" class="pool-grid"></div>
+            <div style="font-size:14.5px;font-weight:700;margin-top:4px" data-i18n="geardex_all">全裝備一覽</div>
+            <div id="gearSetGrid" class="gear-dex-grid"></div>
+          </div>
+        </section>
+
+        <!-- Stage 3: Egg Routes -->
+        <!-- Stage 3: Egg Routes (1:1 synced with azupuro.com/eggs/route/) -->
+        <section id="view-eggroute" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+              <div>
+                <div style="font-size:18px;font-weight:800;color:#fff" id="erPageTitle">📍 奇波蛋取得路線（新芽山谷・弗利斯）</div>
+                <div id="erPageSub" style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.55">
+                  同步 azupuro.com 最短一圈巡迴路線與傳送點分組（奇波蛋重生約 70 小時，途中可順手刷野生奇波）。
+                </div>
+              </div>
+              <div class="gc-pool-tabs" id="erAreaTabs"></div>
+            </div>
+
+            <div class="er-layout">
+              <div class="er-map-card">
+                <div class="er-map-head" id="erMapSummary"></div>
+                <div class="er-progress-box" id="erProgressBox">
+                  <div class="er-progress-meta">
+                    <span id="erProgressText">巡迴進度：0 / 51（點擊地圖站點即可打勾標記）</span>
+                    <button type="button" class="btn btn-sm" id="erResetBtn" style="padding:3px 9px;font-size:11px" onclick="erResetChecked()" data-i18n="er_reset_btn">重置進度</button>
+                  </div>
+                  <div class="er-progress-track"><div class="er-progress-fill" id="erProgressFill" style="width:0%"></div></div>
+                </div>
+                <div class="er-map-canvas er-map-interactive" id="erMapCanvas">
+                  <div class="er-map-stage" id="erMapStage">
+                    <img id="erMapImg" alt="Egg Route Map" draggable="false" />
+                    <svg id="erMapSvg" viewBox="0 0 2048 2048" preserveAspectRatio="xMidYMid meet"></svg>
+                  </div>
+                  <div class="er-legend-pill">
+                    <span><i style="background:#22c55e"></i><em style="font-style:normal" data-i18n="er_leg_start">起點</em></span>
+                    <span><i style="background:#f59e0b"></i><em style="font-style:normal" data-i18n="er_leg_todo">待採</em></span>
+                    <span><i style="background:#10b981"></i><em style="font-style:normal" data-i18n="er_leg_done">已採</em></span>
+                    <span><i style="background:#38bdf8"></i><em style="font-style:normal" data-i18n="er_leg_warp">傳送點</em></span>
+                  </div>
+                  <div class="map-hud-controls" style="bottom:10px;right:10px">
+                    <button type="button" class="map-hud-btn" onclick="routeZoomStep('er', 1.25)">＋</button>
+                    <span class="map-hud-zoom" id="erZoomLbl">100%</span>
+                    <button type="button" class="map-hud-btn" onclick="routeZoomStep('er', 0.8)">－</button>
+                    <button type="button" class="map-hud-btn map-hud-txt" onclick="routeZoomReset('er')">⌖</button>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <div class="gc-panel" style="gap:10px">
+                  <div style="font-size:14px;font-weight:700" id="erGroupsTitle">🚩 依附近傳送點分組的巡迴順序</div>
+                  <div id="erGroupsList" class="er-groups-list"></div>
+                </div>
+                <div class="gc-panel" style="gap:10px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                    <div style="font-size:14px;font-weight:700" id="erOddsTitle">🎲 世界難度別・掉落奇波蛋機率</div>
+                    <div class="gc-pool-tabs" id="erDiffTabs"></div>
+                  </div>
+                  <div id="erOddsList" class="er-odds-grid"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Stage 3: Shiny / Hunting Routes (1:1 azupuro.com/hunt/ 3-Column Layout) -->
+        <section id="view-shinyroute" class="view">
+          <div class="ht-shell">
+            <!-- Left Column: Route Order + Field Bosses -->
+            <div class="ht-left-col">
+              <div class="ht-col-head">
+                <span style="color:var(--gold)">✦</span>
+                <span id="htLeftAreaTitle">新芽山谷</span>
+                <span class="ht-route-tag">ROUTE</span>
+              </div>
+              <div class="ht-left-desc" id="htLeftDesc">
+                選擇想嚴選的奇波，就會在此顯示全部刷新點的最短巡迴順序。可同時複選多隻奇波一起規劃路線。
+              </div>
+              <div id="htSelectedBar" class="ht-selected-bar" style="display:none"></div>
+              <div id="htRouteSteps" class="ht-route-steps"></div>
+              <div class="ht-boss-title" id="htBossHeading">新芽山谷的野外頭目</div>
+              <div id="htBossList" class="ht-boss-list"></div>
+            </div>
+
+            <!-- Center Column: Full-Height Interactive Map -->
+            <div class="ht-center-col">
+              <div class="ht-map-wrap er-map-interactive" id="htMapCanvas">
+                <div class="er-map-stage" id="htMapStage">
+                  <img id="htMapImg" alt="Hunt Route Map" draggable="false" />
+                  <svg id="htMapSvg" viewBox="0 0 2048 2048" preserveAspectRatio="xMidYMid meet"></svg>
+                </div>
+                <div id="htEmptyOverlay" class="ht-empty-overlay">
+                  從右側清單或搜尋框選擇想嚴選的奇波，就會顯示最短巡迴路線
+                </div>
+                <div class="ht-zoom-stack">
+                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 1.25)" title="放大">＋</button>
+                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 0.8)" title="縮小">－</button>
+                  <button type="button" class="ht-zoom-btn ht-zoom-txt" onclick="routeZoomReset('ht')" title="重設視角" data-i18n="ht_zoom_all">全體</button>
+                  <span class="ht-zoom-pct" id="htZoomLbl">100%</span>
+                </div>
+              </div>
+              <div class="ht-map-footer" id="htMapSummary">
+                <span>💠 可傳送點：—</span>
+              </div>
+            </div>
+
+            <!-- Right Column: Best Kibo Route Picker (3-Column Square Grid + Element Filter + Favorites) -->
+            <div class="ht-right-col">
+              <div class="ht-right-banner">
+                <div class="ht-right-title" id="htPageTitle">奇波嚴選路線</div>
+                <div class="ht-right-en">BEST KIBO ROUTE</div>
+                <div class="ht-right-sub" id="htPageSub">重複捕捉同一隻奇波刷取異色與優秀詞條的最短巡迴路徑（擊敗後約 10 分鐘重生）。</div>
+              </div>
+
+              <div class="ht-mode-tabs">
+                <button type="button" class="ht-mode-tab active" id="htTabAll" onclick="htSetTab('all')">
+                  <span id="htTabAllLbl">嚴選奇波</span>
+                  <span class="ht-tab-badge" id="htSelCountBadge">0</span>
+                </button>
+                <button type="button" class="ht-mode-tab" id="htTabFav" onclick="htSetTab('fav')">
+                  <span id="htTabFavLbl">我的最愛</span>
+                  <span class="ht-tab-badge" id="htFavCountBadge">0</span>
+                </button>
+              </div>
+
+              <input id="htSearch" class="input ht-search-input" placeholder="🔍 依奇波名稱或圖鑑編號搜尋…" />
+
+              <div class="ht-area-row" id="htAreaTabs">
+                <button type="button" class="ht-area-btn active" data-harea="sprout_valley" onclick="htSetArea('sprout_valley')">
+                  <span id="htAreaLbl0">新芽山谷</span> <strong id="htAreaCnt0">99</strong>
+                </button>
+                <button type="button" class="ht-area-btn" data-harea="felis" onclick="htSetArea('felis')">
+                  <span id="htAreaLbl1">弗利斯</span> <strong id="htAreaCnt1">85</strong>
+                </button>
+              </div>
+
+              <div class="ht-el-bar" id="htElBar"></div>
+
+              <div id="htKiboPicker" class="ht-kibo-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Stage 2: Kibo Tier List (Synced 1:1 with azupuro.com/kibo-duel/tier/) -->
+        <section id="view-kftier" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div>
+              <div style="font-size:18px;font-weight:800" data-i18n="kftier_title">🏆 奇波對決（星冠盃）Tier 評級表</div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.55" data-i18n="kftier_desc">
+                統計星冠盃大師段位以上 21 名玩家的實戰採用人數分級（越多人採用段位越高）。點擊奇波頭貼可查看特性與最常搭配的隊友✦
+              </div>
+            </div>
+            <div class="kd-filter-row" style="padding:8px 10px;background:rgba(15,23,42,0.55);border-radius:10px;border:1px solid rgba(148,163,184,0.16)">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span style="font-size:12px;color:var(--muted);font-weight:700" data-i18n="lbl_el_filter">元素</span>
+                <div id="tierElBar" class="kd-chip-bar"></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span style="font-size:12px;color:var(--muted);font-weight:700" data-i18n="lbl_role_filter">定位</span>
+                <div id="tierRoleBar" class="kd-chip-bar"></div>
+              </div>
+            </div>
+            <div id="kfTierBoard" style="display:flex;flex-direction:column;gap:14px"></div>
+          </div>
+        </section>
+
+        <!-- Stage 3: Kibo Fight Teams & Star Crown Rules -->
+        <section id="view-kfteams" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:12px">
+            <div style="font-size:16px;font-weight:700" data-i18n="kfrules_title">👑 星冠盃規則・定位與 Cost 說明</div>
+            <div style="font-size:13px;color:#cbd5e1;line-height:1.7" data-i18n-html="kfrules_body">
+              • <strong>解鎖條件</strong>：擊敗野外對決 NPC 將「新芽山谷（芽吹く谷）」區域等級提升至 Lv2，完成「星冠盃大會」任務後開放。<br />
+              • <strong>勝負判定</strong>：雙方依 Cost 預算派出奇波對戰，率先將對手的對決點數歸零即獲勝。<br />
+              • <strong>定位與 Cost 基準</strong>：前排承傷（4–5 Cost）／主力爆發（5–6 Cost）／支援輔助（3–5 Cost）／高速破架勢（4–5 Cost）。
+            </div>
+          </div>
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="font-size:16px;font-weight:700" data-i18n="kfteams_title">📋 推薦奇波對決編隊一覽</div>
+            <div id="kfTeamsGrid" class="pool-grid"></div>
+          </div>
+        </section>
+
+        <!-- Stage 2: Skill Power Ranking (1:1 synced with azupuro.com/kibo-duel/damage/) -->
+        <section id="view-kfskills" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:18px;font-weight:800" data-i18n="kfskills_title">💥 技能威力排行</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:4px" data-i18n="kfskills_desc">
+                  依元素由高到低排列奇波對決的特殊技能威力。雙屬性奇波會同時出現在兩個元素排行中，點擊任一奇波可檢視完整 3 招技能與特性✦
+                </div>
+              </div>
+              <input id="dmgSearch" class="input" style="width:220px" data-i18n-ph="dmg_search_ph" placeholder="搜尋奇波 / 技能名…" />
+            </div>
+
+            <div class="dmg-filter-box">
+              <div class="dmg-filter-row">
+                <span class="dmg-filter-lbl" data-i18n="lbl_cost_filter">Cost</span>
+                <div id="dmgCostBar" class="kd-chip-bar"></div>
+              </div>
+              <div class="dmg-filter-row">
+                <span class="dmg-filter-lbl" data-i18n="lbl_role_filter">定位</span>
+                <div id="dmgRoleBar" class="kd-chip-bar"></div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px">
+              <span style="color:var(--gold);font-size:14px">✦</span>
+              <strong style="font-size:15px" data-i18n="dmg_ranking_head">各屬性威力排行</strong>
+              <span style="font-size:11px;letter-spacing:1.4px;color:var(--muted);font-weight:700">RANKING</span>
+            </div>
+
+            <div id="dmgElGrid" class="dmg-grid"></div>
+          </div>
+        </section>
+
+        <!-- Stage 3: Opponent Counter Analysis (90 Real NPC Opponents) -->
+        <section id="view-kfopp" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <div style="font-size:16px;font-weight:700" data-i18n="kfopp_title">👥 星冠盃對手陣容與弱點對策（90 位 NPC）</div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <input id="oppSearch" class="input" style="width:220px" placeholder="搜尋 NPC / 區域 / 奇波…" />
+                <span id="oppCount" class="kd-count-pill">90</span>
+              </div>
+            </div>
+            <div id="kfOppGrid" class="pool-grid"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Wiki: Anima Dex (77) -->
+        <section id="view-anima" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div style="font-size:16px;font-weight:700" data-i18n="anima_title">✨ 靈子圖鑑（全 77 件・同步 promilia.ennead.cc）</div>
+              <span id="animaCount" class="kd-count-pill">77</span>
+            </div>
+            <div class="filter-bar">
+              <input id="animaSearch" class="input" style="width:220px" placeholder="搜尋靈子／對應角色…" />
+              <select id="animaStar" class="select" style="width:130px">
+                <option value="all">全部星級</option>
+                <option value="5">★5</option>
+                <option value="4">★4</option>
+                <option value="3">★3</option>
+              </select>
+              <select id="animaRole" class="select" style="width:140px">
+                <option value="all">全部職業</option>
+                <option value="猛攻">猛攻</option>
+                <option value="爆発">爆發</option>
+                <option value="破壊">破壞</option>
+                <option value="増幅">增幅</option>
+                <option value="支援">支援</option>
+              </select>
+            </div>
+            <div id="animaGrid" class="an-grid"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Wiki: Factors Dex (1:1 promilia.ennead.cc/ja/factors) -->
+        <section id="view-factors" class="view">
+          <div class="card fc1-shell">
+            <div class="fc1-head">
+              <div class="fc1-title" data-i18n="factors_title">🧬 奇波因子／詞條圖鑑（全 122 族）</div>
+              <div class="fc1-sub" id="fc1Sub">共 234 件因子（122 組），同因子 I～III 整合於同一張卡片。</div>
+              <div class="fc1-rule-box" id="fc1RuleBox">
+                奇波最多可持有 8 個因子、最多 1 個閃耀因子。先天因子與閃耀因子無法使用因子之實替換；移除閃耀因子後閃耀演出也會消失。
+              </div>
+            </div>
+
+            <!-- Talent Stages (6 Pedestals + Crowns) -->
+            <div class="fc1-talent-box">
+              <div class="fc1-talent-title" id="fc1TalentTitle">天賦階段</div>
+              <div class="fc1-talent-sub" id="fc1TalentSub">依奇波個體的天賦值決定腳下底座與頭頂皇冠（天賦為個體數值，非種族固定）。</div>
+              <div class="fc1-talent-grid" id="fc1TalentGrid"></div>
+            </div>
+
+            <!-- 5-Row Filter Panel -->
+            <div class="fc1-filter-box">
+              <input id="factorSearch" class="input fc1-search" placeholder="🔍 搜尋因子名稱或效果（例：暴擊、水、回復）…" />
+              <div id="fc1FilterRows" class="fc1-filter-rows"></div>
+              <div class="fc1-count-bar">
+                <span id="factorsCount">122</span>
+              </div>
+            </div>
+
+            <!-- Grouped Compact 2-Column Factor Cards -->
+            <div id="factorsGrid" class="fc1-groups"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Wiki: Star Blessings Dex (76) -->
+        <section id="view-blessings" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div style="font-size:16px;font-weight:700" data-i18n="blessings_title">🌟 星祝（星之祝福）圖鑑（全 76 件）</div>
+              <span id="blessingsCount" class="kd-count-pill">76</span>
+            </div>
+            <div class="filter-bar">
+              <input id="blessingSearch" class="input" style="width:240px" placeholder="搜尋星祝／屬性／角色…" />
+              <select id="blessingRarity" class="select" style="width:150px">
+                <option value="all">全部品質</option>
+                <option value="4">金色 (★5)</option>
+                <option value="3">紫色 (★4)</option>
+                <option value="2">藍色 (★3)</option>
+                <option value="1">綠色 (★2)</option>
+                <option value="0">白色 (★1)</option>
+              </select>
+            </div>
+            <div id="blessingsGrid" class="bl-grid"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Wiki: Food Recipes Dex (77) -->
+        <section id="view-food" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div style="font-size:16px;font-weight:700" data-i18n="food_title">🍳 料理食譜與 Buff 圖鑑（全 77 道）</div>
+              <span id="foodCount" class="kd-count-pill">77</span>
+            </div>
+            <div class="filter-bar">
+              <input id="foodSearch" class="input" style="width:240px" placeholder="搜尋料理名稱或 Buff 效果…" />
+              <select id="foodType" class="select" style="width:160px">
+                <option value="all">全部分類</option>
+              </select>
+            </div>
+            <div id="foodGrid" class="fd-grid"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Tool 1: EXP Calculator (Character / Anima / Kibo) -->
+        <section id="view-expcalc" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px;max-width:1060px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:18px;font-weight:800" id="ecPageTitle">⚡ 經驗值計算機（角色／靈子／奇波）</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px" id="ecPageSub">精準試算角色、靈子、奇波升級所需的經驗結晶／果實、尤尼與突破費用（同步 promilia.ennead.cc）。</div>
+              </div>
+              <div class="gc-pool-tabs" id="ecModeTabs">
+                <button type="button" class="gc-tab-btn active" data-ecmode="character" id="ecTabChar">角色</button>
+                <button type="button" class="gc-tab-btn" data-ecmode="anima" id="ecTabAnima">靈子</button>
+                <button type="button" class="gc-tab-btn" data-ecmode="kibo" id="ecTabKibo">奇波</button>
+              </div>
+            </div>
+
+            <div class="gc-panel" style="gap:14px">
+              <div class="ec-controls-row">
+                <div class="ec-ctrl" id="ecAnimaRarWrap" style="display:none">
+                  <label class="gc-label" id="ecRarLbl">靈子稀有度</label>
+                  <div class="gc-pool-tabs" id="ecAnimaRarTabs">
+                    <button type="button" class="gc-tab-btn active" data-ecrar="4">SSR (★5)</button>
+                    <button type="button" class="gc-tab-btn" data-ecrar="3">SR (★4)</button>
+                    <button type="button" class="gc-tab-btn" data-ecrar="2">R (★3)</button>
+                  </div>
+                </div>
+                <div class="ec-ctrl">
+                  <label class="gc-label" for="ecStartLv" id="ecStartLbl">目前等級</label>
+                  <input id="ecStartLv" type="number" min="1" max="99" value="1" class="input gc-num-input" />
+                </div>
+                <div class="ec-ctrl">
+                  <label class="gc-label" for="ecEndLv" id="ecEndLbl">目標等級</label>
+                  <input id="ecEndLv" type="number" min="2" max="100" value="100" class="input gc-num-input" />
+                </div>
+                <div class="ec-ctrl">
+                  <label class="gc-label" id="ecPresetsLbl">快速目標</label>
+                  <div class="ec-quick-btns" id="ecQuickBtns">
+                    <button type="button" class="anm-cap-btn" onclick="ecSetRange(1,50)">1→50</button>
+                    <button type="button" class="anm-cap-btn" onclick="ecSetRange(1,70)">1→70</button>
+                    <button type="button" class="anm-cap-btn" onclick="ecSetRange(1,80)">1→80</button>
+                    <button type="button" class="anm-cap-btn" onclick="ecSetRange(1,90)">1→90</button>
+                    <button type="button" class="anm-cap-btn" onclick="ecSetRange(1,100)">1→100</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="ecResultBox" class="ec-result-grid"></div>
+              <div id="ecItemsBox" class="ec-items-grid"></div>
+              <div id="ecBreakBox"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Ennead Tool 2: Field EXP & Level Curve Reference -->
+        <section id="view-fieldexp" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px;max-width:1100px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:18px;font-weight:800" id="fePageTitle">🍎 討伐經驗值與升級曲線</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px" id="fePageSub">查詢野外敵人／頭目討伐可獲得的角色與奇波經驗、尤尼、好感度與元素微粒，以及 Lv.1–100 升級經驗表。</div>
+              </div>
+              <div class="gc-pool-tabs" id="feTabBar">
+                <button type="button" class="gc-tab-btn active" data-fetab="enemies" id="feTabEnemies">野外討伐收益</button>
+                <button type="button" class="gc-tab-btn" data-fetab="curve" id="feTabCurve">Lv.1–100 經驗表</button>
+              </div>
+            </div>
+            <div id="feBody" style="display:flex;flex-direction:column;gap:14px"></div>
+          </div>
+        </section>
+
+        <!-- Ennead Tool 3: Kibo Potential / SSS Talent Planner -->
+        <section id="view-talentplan" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px;max-width:1100px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:18px;font-weight:800" id="tpPageTitle">💎 奇波潛在能力 SSS 養成規劃器</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px" id="tpPageSub">設定奇波目前 6 項能力評級（F～SSS）與目標評級，即時計算訓練升級機率、預期補給消耗與潛在能力果實需求。</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select id="tpRareSelect" class="select" style="width:165px">
+                  <option value="1">一般奇波 (Rare 1)</option>
+                  <option value="2">稀有奇波 (Rare 2)</option>
+                  <option value="3">史詩奇波 (Rare 3)</option>
+                  <option value="4" selected>傳說奇波 (Rare 4)</option>
+                </select>
+                <button type="button" class="btn btn-sm" id="tpBtnAllD" onclick="tpSetAllCurrent(3)">全部設為 D</button>
+                <button type="button" class="btn btn-sm btn-gold" id="tpBtnAllSSS" onclick="tpSetAllTarget(9)">目標全 SSS</button>
+              </div>
+            </div>
+
+            <div id="tpSummaryBar" class="ec-result-grid"></div>
+            <div id="tpStatsRows" class="tp-rows"></div>
+          </div>
+        </section>
+
+        <!-- View: Settings & Offline Language Packs -->
+        <section id="view-settings" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:18px;max-width:920px">
+            <div>
+              <div style="font-size:18px;font-weight:800" id="stPageTitle">⚙️ 資料來源與離線語言包設定</div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:4px" id="stPageSub">
+                自由選擇「本地離線秒開」或「線上即時讀取」，並可分別下載或管理日文基礎資料包、繁體中文翻譯包與高清地圖包。
+              </div>
+            </div>
+
+            <!-- Mode Selector -->
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="font-size:14px;font-weight:800" id="stModeHeading">📡 資料讀取模式</div>
+              <div class="st-mode-grid" id="stModeGrid">
+                <button type="button" class="st-mode-card active" data-dmode="local" onclick="setAppDataMode('local')">
+                  <div class="st-mode-top">
+                    <span class="st-mode-title" id="stModeLocalTitle">💾 本地離線模式（推薦）</span>
+                    <span class="st-mode-pill" id="stModeLocalTag">15ms 秒開</span>
+                  </div>
+                  <div class="st-mode-desc" id="stModeLocalDesc">完全讀取本機已下載的離線資料包，點擊角色／奇波／裝備／料理皆毫秒開啟、不依賴網路。</div>
+                </button>
+                <button type="button" class="st-mode-card" data-dmode="online" onclick="setAppDataMode('online')">
+                  <div class="st-mode-top">
+                    <span class="st-mode-title" id="stModeOnlineTitle">🌐 線上即時模式</span>
+                    <span class="st-mode-pill" id="stModeOnlineTag">免佔空間</span>
+                  </div>
+                  <div class="st-mode-desc" id="stModeOnlineDesc">優先讀本地快取，若遇到尚未下載的新項目則自動即時從網路抓取並補存。</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Pack Progress Bar -->
+            <div id="stPackProgress" class="st-prog-box" style="display:none">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px">
+                <span id="stPackMsg">處理中…</span>
+                <strong id="stPackPct">0%</strong>
+              </div>
+              <div class="er-progress-track"><div id="stPackFill" class="er-progress-fill" style="width:0%"></div></div>
+            </div>
+
+            <!-- Modular Packs -->
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="font-size:14px;font-weight:800" id="stPacksHeading">📦 本地離線資料包管理（可分開下載日語／繁中）</div>
+              <div id="stPacksList" class="st-packs-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Stage 3: Guide & About -->
+        <section id="view-guide" class="view">
+          <div class="card guide-card" style="display:flex;flex-direction:column;gap:18px;max-width:960px;line-height:1.75;font-size:13.5px">
+            <div style="font-size:18px;font-weight:800" data-i18n="guide_title">📘 AzurPromilia Lab 攻略指南 & 關於本軟體</div>
+
+            <div class="guide-sec-grid">
+              <div class="guide-info-box">
+                <div class="guide-info-title" id="gdSec1Title" data-i18n="gd_sec1_title">1. 觀測（抽卡）紀錄備份流程</div>
+                <div class="guide-info-desc" id="gdSec1Desc" data-i18n-html="gd_sec1_desc">
+                  遊戲僅保留近 6 個月的觀測紀錄且走加密長連線，請使用左側 <code>📷 OCR 採集</code>：支援「自動翻頁（到底或補完即停）」與「🖐️ 手動翻頁常時監視」，並可依 UID 分開存檔、匯出標準 <code>UIGF v4.0 JSON</code> 與 <code>PNG 戰績長圖</code>。
+                </div>
+              </div>
+              <div class="guide-info-box">
+                <div class="guide-info-title" id="gdSec2Title" data-i18n="gd_sec2_title">2. 全自動同步與版本更新偵測</div>
+                <div class="guide-info-desc" id="gdSec2Desc" data-i18n-html="gd_sec2_desc">
+                  本軟體內建背景更新偵測引擎，啟動時與每小時會自動比對遠端攻略網站指紋，偵測到遊戲改版或網頁更新即自動同步並熱重載；亦可隨時點擊左下角 <code>🔄 同步資料</code> 手動更新或自訂繁中譯名覆寫。
+                </div>
+              </div>
+              <div class="guide-info-box">
+                <div class="guide-info-title" id="gdSec3Title" data-i18n="gd_sec3_title">3. 隱私與安全宣告</div>
+                <div class="guide-info-desc" id="gdSec3Desc" data-i18n="gd_sec3_desc">
+                  本工具以純 Rust 原生編譯，完全本地運行、不注入遊戲、不讀取遊戲記憶體、不攔截遊戲封包、不上傳任何個人 UID 或抽卡紀錄。
+                </div>
+              </div>
+            </div>
+
+            <!-- Data Sources & Credits -->
+            <div style="display:flex;flex-direction:column;gap:12px;margin-top:4px">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <div style="font-size:15.5px;font-weight:800" id="gdSrcHeading" data-i18n="gd_src_heading">🌐 資料來源與參考網站（Credits & Data Sources）</div>
+                <span style="font-size:11.5px;color:var(--muted)" id="gdSrcNote" data-i18n="gd_src_note">點擊卡片可直接於瀏覽器開啟原網站</span>
+              </div>
+
+              <div class="guide-src-grid">
+                <a class="guide-src-card" href="https://azupuro.com/" target="_blank" rel="noopener noreferrer" style="--src-accent:#818cf8">
+                  <div class="guide-src-head">
+                    <span class="guide-src-name">アズプロ.com（azupuro.com）</span>
+                    <span class="guide-src-badge" data-i18n="gd_badge_main">主資料庫</span>
+                  </div>
+                  <div class="guide-src-url">https://azupuro.com/</div>
+                  <div class="guide-src-desc" id="gdSrcAzu" data-i18n="gd_src_azu">
+                    奇波圖鑑（208 隻）、奇波對決 Tier 榜／編隊建構器／技能威力表／星冠盃 NPC 對手（90 位）、裝備圖鑑與傷害最佳化（87 件）、奇波蛋與孵化機率（73 種）、採蛋與刷閃路線、探索大圖、觀測機率計算機與交易所漲價資料庫。
+                  </div>
+                </a>
+
+                <a class="guide-src-card" href="https://promilia.ennead.cc/ja/" target="_blank" rel="noopener noreferrer" style="--src-accent:#38bdf8">
+                  <div class="guide-src-head">
+                    <span class="guide-src-name">Azur Promilia DB（promilia.ennead.cc）</span>
+                    <span class="guide-src-badge" data-i18n="gd_badge_ext">圖鑑擴充</span>
+                  </div>
+                  <div class="guide-src-url">https://promilia.ennead.cc/ja/</div>
+                  <div class="guide-src-desc" id="gdSrcEnn" data-i18n="gd_src_enn">
+                    靈子圖鑑（77 件）、奇波因子／詞條圖鑑（122 族）、星祝（星之祝福）圖鑑（76 件）、料理食譜與 Buff 圖鑑（77 道）。
+                  </div>
+                </a>
+
+                <a class="guide-src-card" href="https://wiki.biligame.com/ap/%E9%A6%96%E9%A1%B5" target="_blank" rel="noopener noreferrer" style="--src-accent:#f59e0b">
+                  <div class="guide-src-head">
+                    <span class="guide-src-name" data-i18n="gd_name_bwiki">Bwiki — 藍色星原：旅謠維基</span>
+                    <span class="guide-src-badge" data-i18n="gd_badge_zh">中文詞彙</span>
+                  </div>
+                  <div class="guide-src-url">https://wiki.biligame.com/ap/首页</div>
+                  <div class="guide-src-desc" id="gdSrcBwiki" data-i18n-html="gd_src_bwiki">
+                    透過 MediaWiki API 依 <code>gameId</code> 精準對照中文角色名、奇波名、裝備名稱與專有名詞詞彙表，作為繁體中文介面翻譯基準。
+                  </div>
+                </a>
+
+                <a class="guide-src-card" href="https://github.com/33kurumi/AP-Url" target="_blank" rel="noopener noreferrer" style="--src-accent:#34d399">
+                  <div class="guide-src-head">
+                    <span class="guide-src-name" data-i18n="gd_name_oss">開源社群工具參考（UIGF v4.0 / AP-Url）</span>
+                    <span class="guide-src-badge" data-i18n="gd_badge_std">格式標準</span>
+                  </div>
+                  <div class="guide-src-url">https://github.com/33kurumi/AP-Url</div>
+                  <div class="guide-src-desc" id="gdSrcOss" data-i18n="gd_src_oss">
+                    參考開源抽卡工具與 UIGF v4.0 標準結構，提供跨平台相容的觀測紀錄 JSON 匯入／匯出備份格式。
+                  </div>
+                </a>
+              </div>
+
+              <div class="guide-disclaimer" id="gdDisclaimer" data-i18n="gd_disclaimer">
+                ※ 免責與版權聲明：本工具為非官方玩家輔助程式，上述網站資料僅供個人離線查閱與輔助計算使用。遊戲內角色、奇波、道具圖像與名稱等智慧財產權均歸原開發商及各資料站原作者所有。
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 8: Backup & Data -->
+        <section id="view-backup" class="view">
+          <div class="card" style="display:flex;flex-direction:column;gap:16px;max-width:760px">
+            <div>
+              <div style="font-size:16px;font-weight:700" data-i18n="bak_title">UIGF v4.0 / JSON 備份管理</div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.6" data-i18n-html="bak_sub">
+                所有觀測紀錄皆以 JSON 儲存在本機 <code>data/profiles/</code> 資料夾。建議在遊戲超過 180 天清除舊紀錄前定期匯出備份。
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button id="btnBackupExport" class="btn btn-primary" data-i18n="bak_exp">📤 匯出 UIGF v4.0 JSON</button>
+              <button id="btnBackupImport" class="btn" data-i18n="bak_imp">📥 匯入 JSON 檔案</button>
+              <button id="btnResetDemo" class="btn" data-i18n="bak_demo">✨ 載入範例資料預覽</button>
+              <button id="btnClearRecords" class="btn btn-danger" data-i18n="bak_clear">🗑️ 清空目前 UID 所有紀錄</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
