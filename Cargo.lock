@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "ap-gacha-jp"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "base64",
  "chrono",

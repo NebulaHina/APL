@@ -212,14 +212,38 @@ function renderHistory() {
   const poolMap = Object.fromEntries(state.data.pools.map((p) => [p.id, isZh ? p.name_zh : p.name_jp]));
   const fp = $("filterPool").value;
   const fr = $("filterRank").value;
+  const fs = $("filterSort") ? $("filterSort").value : "time_desc";
   const q = $("filterSearch").value.trim().toLowerCase();
 
-  const rows = state.data.analytics.recent_records.filter((r) => {
-    if (fp !== "all" && r.pool_id !== fp) return false;
-    if (fr !== "all" && String(r.rank) !== fr) return false;
-    if (q && !String(r.name).toLowerCase().includes(q)) return false;
-    return true;
+  const indexed = state.data.analytics.recent_records
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => {
+      if (fp !== "all" && r.pool_id !== fp) return false;
+      if (fr !== "all" && String(r.rank) !== fr) return false;
+      if (q && !String(r.name).toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+  // recent_records is already newest-first (idx 0 = newest, idx N-1 = oldest)
+  indexed.sort((a, b) => {
+    const ta = String(a.r.time || "");
+    const tb = String(b.r.time || "");
+    if (fs === "time_asc") {
+      return ta !== tb ? ta.localeCompare(tb) : b.idx - a.idx;
+    }
+    if (fs === "rank_desc") {
+      if (b.r.rank !== a.r.rank) return b.r.rank - a.r.rank;
+      return tb !== ta ? tb.localeCompare(ta) : a.idx - b.idx;
+    }
+    if (fs === "rank_asc") {
+      if (a.r.rank !== b.r.rank) return a.r.rank - b.r.rank;
+      return tb !== ta ? tb.localeCompare(ta) : a.idx - b.idx;
+    }
+    // Default: time_desc (newest -> oldest)
+    return tb !== ta ? tb.localeCompare(ta) : a.idx - b.idx;
   });
+
+  const rows = indexed.map((x) => x.r);
 
   $("historyTbody").innerHTML = rows.length
     ? rows
@@ -786,6 +810,7 @@ $("btnNewProfile").addEventListener("click", async () => {
 
 $("filterPool").addEventListener("change", renderHistory);
 $("filterRank").addEventListener("change", renderHistory);
+if ($("filterSort")) $("filterSort").addEventListener("change", renderHistory);
 $("filterSearch").addEventListener("input", renderHistory);
 
 $("btnManualAdd").addEventListener("click", async () => {
@@ -4866,6 +4891,10 @@ Object.assign(I18N.zh, {
   hist_r5: "僅 ★5",
   hist_r4: "僅 ★4",
   hist_r3: "僅 ★3",
+  hist_sort_new: "時間：最新 → 最舊",
+  hist_sort_old: "時間：最舊 → 最新",
+  hist_sort_r5: "星級：★5 → ★3",
+  hist_sort_r3: "星級：★3 → ★5",
   hist_search_ph: "搜尋角色／星靈名稱…",
   hist_manual_add: "＋ 手動新增 1 筆",
   th_pool: "觀測卡池",
@@ -4941,6 +4970,10 @@ Object.assign(I18N.ja, {
   hist_r5: "★5 のみ",
   hist_r4: "★4 のみ",
   hist_r3: "★3 のみ",
+  hist_sort_new: "日時：新しい順",
+  hist_sort_old: "日時：古い順",
+  hist_sort_r5: "レア度：★5 → ★3",
+  hist_sort_r3: "レア度：★3 → ★5",
   hist_search_ph: "名前で検索…",
   hist_manual_add: "＋ 1件手動追加",
   th_pool: "ガチャ種別",
