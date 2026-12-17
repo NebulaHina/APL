@@ -5512,10 +5512,10 @@ async function openSyncCenterModal() {
 
           <div>
             <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:5px">
-              <span id="syncStageLbl">${escapeHtml(st.stage || "idle")}</span>
-              <strong id="syncPctLbl" style="color:var(--gold)">${st.progress || 0}%</strong>
+              <span id="syncStageLbl">${escapeHtml((!st.running && !st.error && st.stage === "detail_precache") ? "done" : (st.stage || "idle"))}</span>
+              <strong id="syncPctLbl" style="color:var(--gold)">${(!st.running && !st.error && (st.progress || 0) >= 98) ? 100 : (st.progress || 0)}%</strong>
             </div>
-            <div class="tier-bar" style="height:7px;margin:0"><div id="syncBarFill" class="tier-bar-fill" style="width:${st.progress || 0}%"></div></div>
+            <div class="tier-bar" style="height:7px;margin:0"><div id="syncBarFill" class="tier-bar-fill" style="width:${(!st.running && !st.error && (st.progress || 0) >= 98) ? 100 : (st.progress || 0)}%"></div></div>
           </div>
 
           <pre id="syncLogBox" style="margin:0;padding:10px 12px;border-radius:10px;background:#050814;border:1px solid var(--border);color:#cbd5e1;font-size:11.5px;line-height:1.55;max-height:175px;overflow-y:auto;white-space:pre-wrap">${escapeHtml((st.logs || []).join("\n") || (isZh ? "待機中… 點擊上方按鈕即可自動同步 azupuro.com 與 Bwiki 最新資料。" : "待機中…"))}</pre>
@@ -5557,9 +5557,11 @@ function startSyncPolling() {
   syncPollTimer = setInterval(async () => {
     try {
       const st = await api("/api/sync/status");
-      if ($("syncBarFill")) $("syncBarFill").style.width = `${st.progress || 0}%`;
-      if ($("syncPctLbl")) $("syncPctLbl").textContent = `${st.progress || 0}%`;
-      if ($("syncStageLbl")) $("syncStageLbl").textContent = st.stage || "";
+      const dispPct = !st.running && !st.error && (st.progress || 0) >= 98 ? 100 : (st.progress || 0);
+      const dispStage = !st.running && !st.error && st.stage === "detail_precache" ? "done" : (st.stage || "");
+      if ($("syncBarFill")) $("syncBarFill").style.width = `${dispPct}%`;
+      if ($("syncPctLbl")) $("syncPctLbl").textContent = `${dispPct}%`;
+      if ($("syncStageLbl")) $("syncStageLbl").textContent = dispStage;
       if ($("syncLogBox")) {
         $("syncLogBox").textContent = (st.logs || []).join("\n");
         $("syncLogBox").scrollTop = $("syncLogBox").scrollHeight;

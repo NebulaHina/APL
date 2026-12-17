@@ -1170,12 +1170,14 @@ def main():
             if df_script.is_file():
                 emit("detail_precache", 98, "正在增量同步並繁中翻譯新增的角色／奇波／裝備／料理詳情…")
                 import subprocess as _sp
-                _sp.run([sys.executable, str(df_script), "precache"], timeout=240, check=False)
+                _sp.run([sys.executable, str(df_script), "precache"], timeout=60, check=False)
         except Exception:
             pass
         state["running"] = False
+        state["stage"] = "done"
+        state["progress"] = 100
         state["last_sync_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        STATUS_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        emit("done", 100, "全站資料同步與繁中翻譯完成（100%）✦")
     except Exception as e:
         state["running"] = False
         state["error"] = str(e)
