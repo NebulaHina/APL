@@ -4,6 +4,8 @@
 
 **《藍色星原：旅謠（Azur Promilia / アズールプロミリア）》全功能原生桌面工具箱**
 
+🌐 **繁體中文** ｜ [日本語](./README.ja.md)
+
 [![Release](https://img.shields.io/github/v/release/NebulaHina/APL?style=flat-square&color=818cf8)](https://github.com/NebulaHina/APL/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-38bdf8?style=flat-square)]()
 [![Built With](https://img.shields.io/badge/Rust%20%2B%20WebView2-Native-f59e0b?style=flat-square)]()
