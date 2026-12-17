@@ -781,6 +781,24 @@ pub fn parse_ocr_row(
         "ガチャ履歴",
         "ページ送り",
         "座標を保存",
+        "測試辨識",
+        "OCR辨識",
+        "OCR 辨識",
+        "HSV色相",
+        "預設座標",
+        "儲存座標",
+        "每頁行數",
+        "翻頁間隔",
+        "開始まで",
+        "自動偵測",
+        "character_event",
+        "character event",
+        "weapon_event",
+        "最前面にして",
+        "辨識結果",
+        "自動採集",
+        "常時監視",
+        "一鍵連掃",
     ] {
         if compact.contains(bad) {
             return Err(format!("ui_noise:{}", bad));
@@ -829,6 +847,10 @@ pub fn parse_ocr_row(
         "オ兆花の契り",
         "木兆花の契り",
         "兆花の契り",
+        "焔心を秘めし刀",
+        "焰心を秘めし刀",
+        "焔心を秘めし",
+        "焰心を秘めし",
         "恒常星結",
         "イベント星結",
         "旅立ち星結",
@@ -863,6 +885,30 @@ pub fn parse_ocr_row(
     let (final_name, final_rank) = if let Some((cat_name, cat_rarity)) = match_catalog_item(&cleaned_name, catalog) {
         (cat_name, cat_rarity)
     } else {
+        // Strict sanity gate for non-catalog fallback names (blocks app UI text / sentences / log lines!)
+        let char_count = cleaned_name.chars().count();
+        let has_bad_punct = cleaned_name.chars().any(|c| {
+            matches!(
+                c,
+                '[' | ']' | '「' | '」' | '。' | '，' | '、' | '=' | ':' | '/' | '\\' | '※' | '▶' | '■' | '✦' | '⚠'
+            )
+        });
+        let digit_count = cleaned_name.chars().filter(|c| c.is_ascii_digit()).count();
+        let ascii_alpha_count = cleaned_name.chars().filter(|c| c.is_ascii_alphabetic()).count();
+        let has_gacha_row_marker = explicit_rank.is_some()
+            || compact.contains("アニマ")
+            || compact.contains("ア二マ")
+            || compact.contains("キャラ")
+            || compact.contains("武器")
+            || compact.contains("星具")
+            || compact.contains("契り")
+            || compact.contains("秘めし")
+            || compact.contains("観測")
+            || compact.contains("星結");
+
+        if char_count > 16 || has_bad_punct || digit_count >= 2 || ascii_alpha_count >= 6 || !has_gacha_row_marker {
+            return Err(format!("rejected_non_catalog_noise:{}", cleaned_name));
+        }
         (cleaned_name, explicit_rank.unwrap_or(hsv_rank).clamp(3, 5))
     };
 
@@ -1641,5 +1687,32 @@ mod tests {
             &catalog
         )
         .is_err());
+
+        // 5. APL app UI overlay text next to a real game timestamp MUST be rejected
+        assert!(parse_ocr_row(
+            "點擊「測試辨識此圖」後，會以HSV色相判定//並顯示日文OCR辨識結果。 2026-12-17 12:16",
+            5,
+            "character_event",
+            &catalog
+        )
+        .is_err());
+        assert!(parse_ocr_row(
+            "character event、池自動偵測=0。3秒以内にゲーム画面を最前面にしてくださ[14:39:]開始まで3秒一 2026-12-17 12:16",
+            3,
+            "character_event",
+            &catalog
+        )
+        .is_err());
+
+        // 6. Banner name "焔心を秘めし刀" must be stripped cleanly
+        let r6 = parse_ocr_row(
+            "アニマ 道を分かつとも(★3) 焔心を秘めし刀 2026-12-17 12:13",
+            3,
+            "character_event",
+            &catalog
+        )
+        .expect("should parse non-catalog anima with star/type marker and stripped banner");
+        assert_eq!(r6.name, "道を分かつとも");
+        assert_eq!(r6.rank, 3);
     }
 }
