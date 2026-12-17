@@ -1207,7 +1207,29 @@ const wikiState = {
 };
 
 function getGameData() {
-  return state.data?.gamedata || { elements: [], characters: [] };
+  const base = state.data?.gamedata || { elements: [], characters: [] };
+  const syncedChars = state.data?.wiki?.ennead_data?.characters || [];
+  if (!syncedChars.length) return base;
+  const existingNames = new Set((base.characters || []).map((c) => c.name));
+  const extra = syncedChars
+    .filter((sc) => sc && sc.name && !existingNames.has(sc.name) && sc.name !== "星臨者")
+    .map((sc) => ({
+      id: sc.slug || sc.id,
+      slug: sc.slug || sc.id,
+      name: sc.name,
+      name_zh: sc.name_zh || sc.name,
+      reading: sc.reading || sc.slug || "",
+      rarity: sc.rarity || sc.stars || 5,
+      role: sc.role || "猛攻",
+      main_el: sc.main_el || "none",
+      sub_el: sc.sub_el || null,
+      base_atk: sc.base_atk || 900,
+      base_crit: sc.base_crit || 8.0,
+      base_cdmg: sc.base_cdmg || 50.0,
+      avatar: sc.avatar || "",
+    }));
+  if (!extra.length) return base;
+  return { elements: base.elements, characters: [...extra, ...(base.characters || [])] };
 }
 
 function elMap() {
@@ -1766,7 +1788,7 @@ const I18N = {
     btn_png: "🖼️ PNG 戦績長図",
     btn_export: "📤 UIGF JSON",
     btn_import: "📥 JSON 読込",
-    egg_title: "🥚 タマゴ（奇波蛋）孵化時間・色違い確率計算",
+    egg_title: "🥚 タマゴ孵化時間・色違い確率計算",
     egg_grade: "タマゴ品質",
     egg_count: "孵化数（個）",
     egg_slots: "孵化スロット数",
@@ -1862,6 +1884,7 @@ function applyLang(lang) {
   });
   const activeNav = document.querySelector(".nav-btn.active");
   if (activeNav) $("pageTitleText").textContent = activeNav.textContent.replace(/^[^\s]+\s/, "");
+  document.title = currentLang === "zh" ? "AzurPromilia Lab ✦ 藍色星原・旅謠 工具箱" : "AzurPromilia Lab ✦ アズールプロミリア ツール";
 
   if (state.data?.gamedata) {
     renderDexLocalized();
@@ -1905,7 +1928,7 @@ function renderDexLocalized() {
       return `
         <div class="card char-card" style="--char-el-color:${mainE.color};cursor:pointer" onclick="openCharWikiModal('${c.id}')" role="button" tabindex="0">
           <div class="char-top">
-            <img class="char-avatar av-${c.rarity}" src="/static/avatars/${c.id}.png" alt="${escapeHtml(charDisplayName(c))}" />
+            <img class="char-avatar av-${c.rarity}" src="${escapeHtml(c.avatar || `/static/avatars/${c.id}.png`)}" alt="${escapeHtml(charDisplayName(c))}" />
             <div style="min-width:0;flex:1">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
                 <span class="rank-pill rank-${c.rarity}">★${c.rarity}</span>
@@ -2822,7 +2845,7 @@ Object.assign(I18N.ja, {
   lbl_account: "観測アカウント",
   lbl_jp_pill: "全サーバー対応",
   btn_new_uid: "＋ 新規 UID 作成",
-  sidebar_footer: "Rust Native ✦ メモリ非干渉<br />Windows WinRT 日文 OCR + HSV<br />UIGF v4.0 互換エクスポート対応",
+  sidebar_footer: "Rust Native ✦ メモリ非干渉<br />Windows WinRT 日本語 OCR + HSV<br />UIGF v4.0 互換エクスポート対応",
   nav_kibodex: "🐾 キボ図鑑 (208)",
   nav_gearset: "🛡️ 装備図鑑 (87)",
   nav_kf: "⚔️ キボ編成ビルダー",
@@ -4895,6 +4918,25 @@ Object.assign(I18N.zh, {
   hist_sort_old: "時間：最舊 → 最新",
   hist_sort_r5: "星級：★5 → ★3",
   hist_sort_r3: "星級：★3 → ★5",
+  hist_clear_profile: "🗑️ 清除本帳號紀錄",
+  role_burst: "爆發",
+  role_break: "破壞",
+  role_amp: "增幅",
+  kd_pick_hint: "點選中間任一奇波即可檢視 3 個對決技能與特性✦",
+  mk_sort_gain: "淨利潤",
+  mk_sort_time: "單位時間",
+  mk_sort_ratio: "倍率",
+  bl_all_r: "全部品質",
+  bl_r5: "金色 (★5)",
+  bl_r4: "紫色 (★4)",
+  bl_r3: "藍色 (★3)",
+  bl_r2: "綠色 (★2)",
+  bl_r1: "白色 (★1)",
+  all_categories: "全部分類",
+  tp_r1: "一般奇波 (Rare 1)",
+  tp_r2: "稀有奇波 (Rare 2)",
+  tp_r3: "史詩奇波 (Rare 3)",
+  tp_r4: "傳說奇波 (Rare 4)",
   hist_search_ph: "搜尋角色／星靈名稱…",
   hist_manual_add: "＋ 手動新增 1 筆",
   th_pool: "觀測卡池",
@@ -4974,6 +5016,25 @@ Object.assign(I18N.ja, {
   hist_sort_old: "日時：古い順",
   hist_sort_r5: "レア度：★5 → ★3",
   hist_sort_r3: "レア度：★3 → ★5",
+  hist_clear_profile: "🗑️ このアカウントの履歴を全消去",
+  role_burst: "爆発",
+  role_break: "破壊",
+  role_amp: "増幅",
+  kd_pick_hint: "中央のキボを選択すると、3つのデュエル技と特性が表示されます✦",
+  mk_sort_gain: "純利益",
+  mk_sort_time: "単位時間",
+  mk_sort_ratio: "倍率",
+  bl_all_r: "全レアリティ",
+  bl_r5: "金 (★5)",
+  bl_r4: "紫 (★4)",
+  bl_r3: "青 (★3)",
+  bl_r2: "緑 (★2)",
+  bl_r1: "白 (★1)",
+  all_categories: "全カテゴリ",
+  tp_r1: "一般キボ (Rare 1)",
+  tp_r2: "レアキボ (Rare 2)",
+  tp_r3: "エピックキボ (Rare 3)",
+  tp_r4: "レジェンドキボ (Rare 4)",
   hist_search_ph: "名前で検索…",
   hist_manual_add: "＋ 1件手動追加",
   th_pool: "ガチャ種別",
@@ -5008,7 +5069,7 @@ Object.assign(I18N.ja, {
   ocr_log_wait: "待機中… 座標を校準してから開始してください。",
   ocr_preview_title: "テスト OCR 結果プレビュー",
   ocr_commit: "＋ この結果を保存",
-  ocr_preview_hint: "「🔍 この画像をテスト OCR」を押すと、HSV 色相による ★5/★4/★3 判定と日文テキスト認識結果がここに表示されます。",
+  ocr_preview_hint: "「🔍 この画像をテスト OCR」を押すと、HSV 色相による ★5/★4/★3 判定と日本語テキスト認識結果がここに表示されます。",
   sim_title: "🎲 観測シミュレーター（キャラ 90 天井／アニマ 80 天井・すり抜けなし）",
   sim_sub: "公式仕様（キャラ 0.8%・90天井／アニマ 1.2%・80天井・限定ガチャすり抜けなし・10連★4確定）と実キャラ／アニマで模擬します。",
   sim_btn1: "✦ 1回観測",
@@ -9197,7 +9258,7 @@ window.openCharWikiModal = async (charId) => {
     <div class="ap-modal-backdrop" id="cwmBackdrop">
       <div class="ap-modal kwm-modal cwm-modal" role="dialog" aria-modal="true">
         <div class="cwm-hero">
-          <img id="cwmBgImg" class="cwm-hero-bg" src="/static/avatars/${c.id}.png" alt="" />
+          <img id="cwmBgImg" class="cwm-hero-bg" src="${escapeHtml(c.avatar || `/static/avatars/${c.id}.png`)}" alt="" />
           <div class="anm-hero-scrim"></div>
 
           <div class="anm-hero-top">

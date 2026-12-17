@@ -40,7 +40,8 @@ pub const ELEMENTS: &[ElementMeta] = &[
 ];
 
 pub const CHARACTERS: &[CharacterMeta] = &[
-    // 5-Star (11)
+    // 5-Star (12)
+    CharacterMeta { id: "chiyo", name: "源千代", name_zh: "源千代", reading: "みなもとちよ", rarity: 5, role: "爆発", main_el: "dark", sub_el: None, base_atk: 950, base_crit: 10.0, base_cdmg: 55.0 },
     CharacterMeta { id: "kodama", name: "塗山小玉", name_zh: "塗山小玉", reading: "とうざんこだま", rarity: 5, role: "猛攻", main_el: "wind", sub_el: Some("light"), base_atk: 960, base_crit: 10.0, base_cdmg: 50.0 },
     CharacterMeta { id: "rubina", name: "ルビーナ", name_zh: "紅寶石", reading: "るびーな", rarity: 5, role: "猛攻", main_el: "fire", sub_el: Some("thunder"), base_atk: 980, base_crit: 10.0, base_cdmg: 50.0 },
     CharacterMeta { id: "moren", name: "モーレン", name_zh: "末音", reading: "もーれん", rarity: 5, role: "猛攻", main_el: "thunder", sub_el: Some("wind"), base_atk: 950, base_crit: 12.0, base_cdmg: 50.0 },
@@ -68,6 +69,7 @@ pub const CHARACTERS: &[CharacterMeta] = &[
 
 pub fn avatar_bytes(id: &str) -> Option<&'static [u8]> {
     match id {
+        "chiyo" => Some(include_bytes!("../assets/avatars/chiyo.png")),
         "kodama" => Some(include_bytes!("../assets/avatars/kodama.png")),
         "rubina" => Some(include_bytes!("../assets/avatars/rubina.png")),
         "moren" => Some(include_bytes!("../assets/avatars/moren.png")),

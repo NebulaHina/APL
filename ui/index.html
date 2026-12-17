@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.6</span>
+          <span id="sidebarVerText">v0.2.7</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -198,7 +198,7 @@
               </select>
               <input id="filterSearch" class="input" style="width:220px" data-i18n-ph="hist_search_ph" placeholder="搜尋角色／星靈名稱…" />
               <div style="flex:1"></div>
-              <button id="btnClearProfileHist" class="btn btn-danger btn-sm">🗑️ 清除本帳號紀錄</button>
+              <button id="btnClearProfileHist" class="btn btn-danger btn-sm" data-i18n="hist_clear_profile">🗑️ 清除本帳號紀錄</button>
               <button id="btnManualAdd" class="btn btn-primary btn-sm" data-i18n="hist_manual_add">＋ 手動新增 1 筆</button>
             </div>
             <div class="table-wrap">
@@ -332,9 +332,9 @@
                 <option value="all" data-i18n="dex_all_role">全部職業</option>
                 <option value="猛攻">猛攻</option>
                 <option value="支援">支援</option>
-                <option value="爆発">爆發</option>
-                <option value="破壊">破壞</option>
-                <option value="増幅">增幅</option>
+                <option value="爆発" data-i18n="role_burst">爆發</option>
+                <option value="破壊" data-i18n="role_break">破壞</option>
+                <option value="増幅" data-i18n="role_amp">增幅</option>
               </select>
               <select id="dexElement" class="select" style="width:130px">
                 <option value="all" data-i18n="opt_all_el">全元素</option>
@@ -588,7 +588,7 @@
           <div class="kd-layout">
             <!-- Left Inspector -->
             <div class="card kd-inspector" id="kdInspector">
-              <div style="color:var(--muted);font-size:13px;padding:24px 8px;text-align:center">點選中間任一奇波即可檢視 3 個對決技能與特性✦</div>
+              <div style="color:var(--muted);font-size:13px;padding:24px 8px;text-align:center" data-i18n="kd_pick_hint">點選中間任一奇波即可檢視 3 個對決技能與特性✦</div>
             </div>
 
             <!-- Center 208 Kibo Browser -->
@@ -790,9 +790,9 @@
                 <div id="mkRankMeta" style="font-size:12px;color:var(--muted);margin-top:2px">尚未選擇漲價分類前，依平常價格排序；金額單位為閃耀金幣。</div>
               </div>
               <div id="mkSortBar" class="mk-qual-bar">
-                <button type="button" class="mk-seg-btn active" data-sort="gain">淨利潤</button>
-                <button type="button" class="mk-seg-btn" data-sort="perTime">單位時間</button>
-                <button type="button" class="mk-seg-btn" data-sort="ratio">倍率</button>
+                <button type="button" class="mk-seg-btn active" data-sort="gain" data-i18n="mk_sort_gain">淨利潤</button>
+                <button type="button" class="mk-seg-btn" data-sort="perTime" data-i18n="mk_sort_time">單位時間</button>
+                <button type="button" class="mk-seg-btn" data-sort="ratio" data-i18n="mk_sort_ratio">倍率</button>
               </div>
             </div>
 
@@ -865,7 +865,7 @@
                   <option value="0">武器</option>
                   <option value="1">頭</option>
                   <option value="2">胴</option>
-                  <option value="3">腳</option>
+                  <option value="3" data-i18n="slot_4">腳</option>
                   <option value="4">指輪</option>
                 </select>
                 <button class="btn btn-sm" onclick="openWikiFolder()" data-i18n="btn_open_wiki">📂 編輯 JSON</button>
@@ -1112,17 +1112,17 @@
             <div class="filter-bar">
               <input id="animaSearch" class="input" style="width:220px" placeholder="搜尋靈子／對應角色…" />
               <select id="animaStar" class="select" style="width:130px">
-                <option value="all">全部星級</option>
+                <option value="all" data-i18n="dex_all_r">全部星級</option>
                 <option value="5">★5</option>
                 <option value="4">★4</option>
                 <option value="3">★3</option>
               </select>
               <select id="animaRole" class="select" style="width:140px">
-                <option value="all">全部職業</option>
+                <option value="all" data-i18n="dex_all_role">全部職業</option>
                 <option value="猛攻">猛攻</option>
-                <option value="爆発">爆發</option>
-                <option value="破壊">破壞</option>
-                <option value="増幅">增幅</option>
+                <option value="爆発" data-i18n="role_burst">爆發</option>
+                <option value="破壊" data-i18n="role_break">破壞</option>
+                <option value="増幅" data-i18n="role_amp">增幅</option>
                 <option value="支援">支援</option>
               </select>
             </div>
@@ -1172,12 +1172,12 @@
             <div class="filter-bar">
               <input id="blessingSearch" class="input" style="width:240px" placeholder="搜尋星祝／屬性／角色…" />
               <select id="blessingRarity" class="select" style="width:150px">
-                <option value="all">全部品質</option>
-                <option value="4">金色 (★5)</option>
-                <option value="3">紫色 (★4)</option>
-                <option value="2">藍色 (★3)</option>
-                <option value="1">綠色 (★2)</option>
-                <option value="0">白色 (★1)</option>
+                <option value="all" data-i18n="bl_all_r">全部品質</option>
+                <option value="4" data-i18n="bl_r5">金色 (★5)</option>
+                <option value="3" data-i18n="bl_r4">紫色 (★4)</option>
+                <option value="2" data-i18n="bl_r3">藍色 (★3)</option>
+                <option value="1" data-i18n="bl_r2">綠色 (★2)</option>
+                <option value="0" data-i18n="bl_r1">白色 (★1)</option>
               </select>
             </div>
             <div id="blessingsGrid" class="bl-grid"></div>
@@ -1194,7 +1194,7 @@
             <div class="filter-bar">
               <input id="foodSearch" class="input" style="width:240px" placeholder="搜尋料理名稱或 Buff 效果…" />
               <select id="foodType" class="select" style="width:160px">
-                <option value="all">全部分類</option>
+                <option value="all" data-i18n="all_categories">全部分類</option>
               </select>
             </div>
             <div id="foodGrid" class="fd-grid"></div>
@@ -1280,10 +1280,10 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <select id="tpRareSelect" class="select" style="width:165px">
-                  <option value="1">一般奇波 (Rare 1)</option>
-                  <option value="2">稀有奇波 (Rare 2)</option>
-                  <option value="3">史詩奇波 (Rare 3)</option>
-                  <option value="4" selected>傳說奇波 (Rare 4)</option>
+                  <option value="1" data-i18n="tp_r1">一般奇波 (Rare 1)</option>
+                  <option value="2" data-i18n="tp_r2">稀有奇波 (Rare 2)</option>
+                  <option value="3" data-i18n="tp_r3">史詩奇波 (Rare 3)</option>
+                  <option value="4" selected data-i18n="tp_r4">傳說奇波 (Rare 4)</option>
                 </select>
                 <button type="button" class="btn btn-sm" id="tpBtnAllD" onclick="tpSetAllCurrent(3)">全部設為 D</button>
                 <button type="button" class="btn btn-sm btn-gold" id="tpBtnAllSSS" onclick="tpSetAllTarget(9)">目標全 SSS</button>

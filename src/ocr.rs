@@ -556,10 +556,24 @@ pub fn load_item_catalog() -> Vec<CatalogItem> {
         }
     }
 
-    // Also load complete 77+ animas from promilia.ennead.cc sync (covers 闇に潜む者 etc.)
+    // Also load complete 77+ animas and synced characters from promilia.ennead.cc sync
     let ennead_path = wiki_dir().join("ennead_data.json");
     if let Ok(raw) = fs::read_to_string(ennead_path) {
         if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            if let Some(arr) = v.get("characters").and_then(|a| a.as_array()) {
+                for c in arr {
+                    if let Some(n) = c.get("name").and_then(|x| x.as_str()) {
+                        let name = n.trim();
+                        let rarity = c.get("rarity").or_else(|| c.get("stars")).and_then(|x| x.as_u64()).unwrap_or(5) as u8;
+                        if !name.is_empty() && name != "星臨者" && seen.insert(name.to_string()) {
+                            items.push(CatalogItem {
+                                name: name.to_string(),
+                                rarity: rarity.clamp(4, 5),
+                            });
+                        }
+                    }
+                }
+            }
             if let Some(arr) = v.get("animas").and_then(|a| a.as_array()) {
                 for a in arr {
                     if let Some(n) = a.get("name").and_then(|x| x.as_str()) {
