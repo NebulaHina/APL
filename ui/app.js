@@ -133,13 +133,16 @@ function renderAll() {
             .map((f) => {
               const barPct = Math.max(12, Math.min(100, Math.round((f.pity / p.pity_hard) * 100)));
               const col = fiveBarColor(f.pity, p.pity_soft);
+              const vis = resolveGachaItemVisual(f.name);
+              const avHtml = renderGachaAvatarHtml(vis, 5, "five-avatar", col);
               return `
                 <div class="five-item">
+                  ${avHtml}
                   <div class="five-bar-wrap">
                     <div class="five-bar-fill" style="width:${barPct}%;background:${col}"></div>
                     <div class="five-bar-text">
                       <span style="color:${col}">★</span>
-                      <span>${escapeHtml(f.name)}</span>
+                      <span title="${escapeHtml(f.name)}">${escapeHtml(vis.displayName)}</span>
                       ${f.is_up ? `<span class="up-tag">UP</span>` : ""}
                     </div>
                   </div>
@@ -206,6 +209,77 @@ function renderAll() {
   }
 }
 
+function resolveGachaItemVisual(rawName) {
+  const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
+  const clean = String(rawName || "")
+    .replace(/[（(]?\s*[★☆]\s*[345]\s*[）)]?/g, "")
+    .trim();
+  const trSafe = (s) => (typeof trData === "function" ? trData(s) : s);
+
+  // 1. Match Characters (built-in + synced)
+  const chars = typeof getGameData === "function" ? (getGameData().characters || []) : [];
+  let matchedChar = chars.find(
+    (c) =>
+      c &&
+      (c.name === clean ||
+        c.name_zh === clean ||
+        (typeof HERO_NAME_ZH !== "undefined" && HERO_NAME_ZH[c.name] === clean))
+  );
+  if (!matchedChar && clean.length >= 2) {
+    // Prefix fallback for older OCR records with banner suffix
+    matchedChar = chars
+      .filter((c) => c && c.name && c.name.length >= 2 && clean.startsWith(c.name))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+  }
+  if (matchedChar) {
+    const src = matchedChar.avatar || `/static/avatars/${matchedChar.id}.png`;
+    const zhName =
+      matchedChar.name_zh ||
+      (typeof HERO_NAME_ZH !== "undefined" && HERO_NAME_ZH[matchedChar.name]) ||
+      trSafe(matchedChar.name);
+    return {
+      kind: "char",
+      src,
+      displayName: isZh ? zhName : matchedChar.name,
+    };
+  }
+
+  // 2. Match Animas (靈子)
+  const animas =
+    typeof enneadState !== "undefined" && enneadState.data && Array.isArray(enneadState.data.animas)
+      ? enneadState.data.animas
+      : [];
+  let matchedAnima = animas.find((a) => a && (a.name === clean || trSafe(a.name) === clean));
+  if (!matchedAnima && clean.length >= 2) {
+    matchedAnima = animas
+      .filter((a) => a && a.name && a.name.length >= 2 && clean.startsWith(a.name))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+  }
+  if (matchedAnima) {
+    return {
+      kind: "anima",
+      src: matchedAnima.icon || "",
+      displayName: isZh ? trSafe(matchedAnima.name) : matchedAnima.name,
+    };
+  }
+
+  return {
+    kind: "unknown",
+    src: "",
+    displayName: isZh ? trSafe(clean || rawName) : clean || rawName,
+  };
+}
+
+function renderGachaAvatarHtml(vis, rank, sizeClass, borderCol) {
+  const rankCls = `rank-${rank || 3}`;
+  const kindCls = vis.kind === "anima" ? "is-anima" : "is-char";
+  const styleAttr = borderCol ? ` style="border-color:${borderCol};box-shadow:0 0 10px ${borderCol}33"` : "";
+  if (vis && vis.src) {
+    return `<span class="gacha-av-wrap ${sizeClass} ${rankCls} ${kindCls}"${styleAttr}><img src="${escapeHtml(vis.src)}" alt="${escapeHtml(vis.displayName)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><span class="gacha-av-fallback" style="display:none">★</span></span>`;
+  }
+  return `<span class="gacha-av-wrap ${sizeClass} ${rankCls} is-fallback"${styleAttr}><span class="gacha-av-fallback">★</span></span>`;
+}
+
 function renderHistory() {
   if (!state.data) return;
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
@@ -216,11 +290,14 @@ function renderHistory() {
   const q = $("filterSearch").value.trim().toLowerCase();
 
   const indexed = state.data.analytics.recent_records
-    .map((r, idx) => ({ r, idx }))
-    .filter(({ r }) => {
+    .map((r, idx) => ({ r, idx, vis: resolveGachaItemVisual(r.name) }))
+    .filter(({ r, vis }) => {
       if (fp !== "all" && r.pool_id !== fp) return false;
       if (fr !== "all" && String(r.rank) !== fr) return false;
-      if (q && !String(r.name).toLowerCase().includes(q)) return false;
+      if (q) {
+        const hay = `${r.name} ${vis.displayName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
 
@@ -243,17 +320,19 @@ function renderHistory() {
     return tb !== ta ? tb.localeCompare(ta) : a.idx - b.idx;
   });
 
-  const rows = indexed.map((x) => x.r);
-
-  $("historyTbody").innerHTML = rows.length
-    ? rows
+  $("historyTbody").innerHTML = indexed.length
+    ? indexed
         .map(
-          (r) => `
+          ({ r, vis }) => `
         <tr>
           <td>${escapeHtml(poolMap[r.pool_id] || r.pool_id)}</td>
           <td><span class="rank-pill rank-${r.rank}">★${r.rank}</span></td>
           <td style="font-weight:${r.rank === 5 ? 700 : 500};color:${r.rank === 5 ? "var(--gold)" : r.rank === 4 ? "var(--purple)" : "var(--text)"}">
-            ${escapeHtml(r.name)} ${r.is_up ? '<span class="up-tag">UP</span>' : ""}
+            <div class="hist-name-cell">
+              ${renderGachaAvatarHtml(vis, r.rank, "hist-avatar")}
+              <span title="${escapeHtml(r.name)}">${escapeHtml(vis.displayName)}</span>
+              ${r.is_up ? '<span class="up-tag">UP</span>' : ""}
+            </div>
           </td>
           <td style="color:var(--muted);font-variant-numeric:tabular-nums">${escapeHtml(r.time || "-")}</td>
           <td style="color:var(--muted)">${escapeHtml(r.source || "ocr")}</td>
@@ -404,8 +483,33 @@ function loadShotToCanvas(dataUrl) {
   img.src = dataUrl;
 }
 
+function loadCanvasImgSafe(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let done = false;
+    const finish = (v) => {
+      if (!done) {
+        done = true;
+        resolve(v);
+      }
+    };
+    const timer = setTimeout(() => finish(null), 2500);
+    img.onload = () => {
+      clearTimeout(timer);
+      finish(img.naturalWidth > 0 ? img : null);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      finish(null);
+    };
+    img.src = url;
+  });
+}
+
 /* PNG Long-Image Card Export */
-function exportSummaryPng() {
+async function exportSummaryPng() {
   if (!state.data) return;
   const { analytics } = state.data;
   const s = analytics.summary;
@@ -415,6 +519,22 @@ function exportSummaryPng() {
   const isZh = currentLang === "zh";
   const fontFam = "'Microsoft JhengHei', 'Yu Gothic UI', 'Segoe UI', sans-serif";
 
+  // Preload unique 5-star avatars
+  const avatarUrls = new Set();
+  pools.forEach((p) => {
+    (p.five_stars || []).forEach((f) => {
+      const vis = resolveGachaItemVisual(f.name);
+      if (vis.src) avatarUrls.add(vis.src);
+    });
+  });
+  const loadedImgs = new Map();
+  await Promise.all(
+    [...avatarUrls].map(async (u) => {
+      const im = await loadCanvasImgSafe(u);
+      if (im) loadedImgs.set(u, im);
+    })
+  );
+
   // Pre-compute chip rows per pool so height is always exact and compact
   const tmpCanvas = document.createElement("canvas");
   const tctx = tmpCanvas.getContext("2d");
@@ -422,11 +542,13 @@ function exportSummaryPng() {
   const innerW = W - 156;
   const poolLayouts = pools.map((p) => {
     const chips = (p.five_stars || []).map((f) => {
-      const nm = isZh ? trData(f.name) : f.name;
-      const lbl = `${nm}${f.is_up ? " ✦" : ""}`;
+      const vis = resolveGachaItemVisual(f.name);
+      const img = vis.src ? loadedImgs.get(vis.src) || null : null;
+      const lbl = `${vis.displayName}${f.is_up ? " ✦" : ""}`;
       const pityTxt = `${f.pity}`;
-      const w = Math.ceil(tctx.measureText(lbl).width) + Math.ceil(tctx.measureText(pityTxt).width) + 52;
-      return { f, lbl, pityTxt, w: Math.min(w, innerW) };
+      const avPad = img ? 36 : 0;
+      const w = avPad + Math.ceil(tctx.measureText(lbl).width) + Math.ceil(tctx.measureText(pityTxt).width) + 54;
+      return { f, vis, img, lbl, pityTxt, w: Math.min(w, innerW) };
     });
     const rows = [];
     let cur = [], cx = 0;
@@ -441,7 +563,7 @@ function exportSummaryPng() {
       }
     }
     if (cur.length) rows.push(cur);
-    const chipAreaH = rows.length ? rows.length * 44 : 40;
+    const chipAreaH = rows.length ? rows.length * 50 : 40;
     return { p, rows, h: 132 + chipAreaH + 18 };
   });
 
@@ -593,7 +715,7 @@ function exportSummaryPng() {
       roundRect(ctx, 80, y + 86, fillW, 10, 5, pg);
     }
 
-    // Flowing 5-star chips
+    // Flowing 5-star chips (with circular character/anima portraits)
     let fy = y + 116;
     if (!rows.length) {
       ctx.fillStyle = "#64748b";
@@ -604,20 +726,51 @@ function exportSummaryPng() {
         let cx = 80;
         row.forEach((ch) => {
           const col = fiveBarColor(ch.f.pity, p.pity_soft);
-          roundRect(ctx, cx, fy, ch.w, 34, 10, "rgba(9, 14, 28, 0.82)", col);
+          roundRect(ctx, cx, fy, ch.w, 40, 12, "rgba(9, 14, 28, 0.86)", col);
+          let textX = cx + 14;
+          if (ch.img) {
+            const avSize = 30;
+            const ax = cx + 6;
+            const ay = fy + 5;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(ax + avSize / 2, ay + avSize / 2, avSize / 2, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(ax, ay, avSize, avSize);
+            if (ch.vis && ch.vis.kind === "anima") {
+              ctx.drawImage(ch.img, ax + 2, ay + 2, avSize - 4, avSize - 4);
+            } else {
+              // Cover crop centered on upper portrait
+              const iw = ch.img.naturalWidth;
+              const ih = ch.img.naturalHeight;
+              const side = Math.min(iw, ih);
+              const sx = (iw - side) / 2;
+              const sy = Math.max(0, (ih - side) * 0.15);
+              ctx.drawImage(ch.img, sx, sy, side, side, ax, ay, avSize, avSize);
+            }
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(ax + avSize / 2, ay + avSize / 2, avSize / 2, 0, Math.PI * 2);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            textX = cx + 44;
+          }
           ctx.fillStyle = "#f8fafc";
           ctx.font = `700 14px ${fontFam}`;
-          ctx.fillText(ch.lbl, cx + 13, fy + 22);
+          ctx.fillText(ch.lbl, textX, fy + 25);
 
           // Pity number pill inside chip
           ctx.font = `800 13px ${fontFam}`;
           const numW = ctx.measureText(ch.pityTxt).width + 16;
-          roundRect(ctx, cx + ch.w - numW - 6, fy + 5, numW, 24, 7, col);
+          roundRect(ctx, cx + ch.w - numW - 6, fy + 8, numW, 24, 7, col);
           ctx.fillStyle = "#080c18";
-          ctx.fillText(ch.pityTxt, cx + ch.w - numW + 2, fy + 22);
+          ctx.fillText(ch.pityTxt, cx + ch.w - numW + 2, fy + 25);
           cx += ch.w + 10;
         });
-        fy += 44;
+        fy += 50;
       });
     }
     y += h + 18;
@@ -5784,6 +5937,7 @@ async function loadEnneadData() {
       };
       populateEnneadFilters();
       renderAllEnneadViews();
+      if (state.data) renderAll();
     }
   } catch (_) {}
 }
