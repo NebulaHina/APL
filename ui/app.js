@@ -60,6 +60,8 @@ function renderAll() {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   const LUCK_ZH = {
     "データなし": "尚無資料",
+    "まだ記録がありません": "尚無紀錄",
+    "星海の愛し子（超神引き）": "星海寵兒（超級歐皇）",
     "星界の覇者（超神引き）": "星界霸主（超級歐皇）",
     "光輝の観測者（大吉）": "光輝觀測者（大吉歐皇）",
     "安定した星運（やや欧）": "穩定星運（微歐）",
@@ -635,8 +637,8 @@ function showExportSavedToast(filename, title) {
       <button type="button" class="btn btn-sm btn-primary" style="padding:3px 9px;font-size:11px" onclick="revealExportedFile('${escFn}')">📂 ${isZh ? "開啟資料夾" : "フォルダを開く"}</button>
     </div>`;
   t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 5500);
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove("show"), 5500);
 }
 
 window.revealExportedFile = (filename) => {
