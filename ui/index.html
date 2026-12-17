@@ -91,11 +91,11 @@
       </nav>
 
       <div class="sidebar-controls">
-        <div class="lang-toggle theme-toggle" title="深色 / 亮色主題">
+        <div class="lang-toggle theme-toggle" data-i18n-title="tt_theme" title="深色 / 亮色主題">
           <button id="btnThemeDark" class="lang-btn active" data-theme-btn="dark" data-i18n="theme_dark">🌙 深色</button>
           <button id="btnThemeLight" class="lang-btn" data-theme-btn="light" data-i18n="theme_light">☀️ 亮色</button>
         </div>
-        <div class="lang-toggle" title="繁體中文 / 日本語">
+        <div class="lang-toggle" data-i18n-title="tt_lang" title="繁體中文 / 日本語">
           <button id="btnLangZh" class="lang-btn" data-lang="zh">繁中</button>
           <button id="btnLangJa" class="lang-btn active" data-lang="ja">日本語</button>
         </div>
@@ -103,8 +103,8 @@
           <button id="btnOpenSync" class="btn btn-sm sidebar-sync-btn" data-i18n="btn_sync_center">🔄 同步資料</button>
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
-        <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.9</span>
+        <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" data-i18n-title="tt_update" title="GitHub Releases 版本檢查與更新">
+          <span id="sidebarVerText">v0.2.10</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -534,7 +534,7 @@
               <div class="bmap-presets">
                 <button type="button" class="bmap-preset-btn" id="btnMapOnlyExplore" onclick="mapPresetExplore()">只看探索</button>
                 <button type="button" class="bmap-preset-btn" id="btnMapHideAll" onclick="mapPresetHideAll()">全部隱藏</button>
-                <button type="button" id="btnMapDownload" class="bmap-preset-btn gold" data-i18n="map_dl" title="下載或更新離線地圖">⬇️ 下載</button>
+                <button type="button" id="btnMapDownload" class="bmap-preset-btn gold" data-i18n="map_dl" data-i18n-title="tt_map_dl" title="下載或更新離線地圖">⬇️ 下載</button>
                 <button id="btnMapLoad" style="display:none"></button>
               </div>
 
@@ -571,8 +571,8 @@
 
                 <!-- Bottom-Right Vertical Zoom Stack -->
                 <div class="bmap-zoom-stack">
-                  <button type="button" id="btnMapZoomIn" class="ht-zoom-btn" title="放大">＋</button>
-                  <button type="button" id="btnMapZoomOut" class="ht-zoom-btn" title="縮小">－</button>
+                  <button type="button" id="btnMapZoomIn" class="ht-zoom-btn" data-i18n-title="tt_zoom_in" title="放大">＋</button>
+                  <button type="button" id="btnMapZoomOut" class="ht-zoom-btn" data-i18n-title="tt_zoom_out" title="縮小">－</button>
                   <span id="mapZoomBadge" class="ht-zoom-pct">100%</span>
                 </div>
 
@@ -967,9 +967,9 @@
                   從右側清單或搜尋框選擇想嚴選的奇波，就會顯示最短巡迴路線
                 </div>
                 <div class="ht-zoom-stack">
-                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 1.25)" title="放大">＋</button>
-                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 0.8)" title="縮小">－</button>
-                  <button type="button" class="ht-zoom-btn ht-zoom-txt" onclick="routeZoomReset('ht')" title="重設視角" data-i18n="ht_zoom_all">全體</button>
+                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 1.25)" data-i18n-title="tt_zoom_in" title="放大">＋</button>
+                  <button type="button" class="ht-zoom-btn" onclick="routeZoomStep('ht', 0.8)" data-i18n-title="tt_zoom_out" title="縮小">－</button>
+                  <button type="button" class="ht-zoom-btn ht-zoom-txt" onclick="routeZoomReset('ht')" data-i18n-title="tt_zoom_reset" title="重設視角" data-i18n="ht_zoom_all">全體</button>
                   <span class="ht-zoom-pct" id="htZoomLbl">100%</span>
                 </div>
               </div>

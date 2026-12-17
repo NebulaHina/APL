@@ -74,7 +74,9 @@ function renderAll() {
   const sel = $("profileSelect");
   sel.innerHTML = profiles
     .map((p) => {
-      const nick = isZh ? String(p.nickname).replace("メインアカウント", "主帳號") : p.nickname;
+      const nick = isZh
+        ? String(p.nickname).replace("メインアカウント", "主帳號")
+        : String(p.nickname).replace("主帳號", "メインアカウント").replace("預設帳號", "メインアカウント");
       return `<option value="${p.uid}" ${p.uid === state.uid ? "selected" : ""}>${escapeHtml(nick)} (${p.count})</option>`;
     })
     .join("");
@@ -153,7 +155,7 @@ function renderAll() {
         : `<div style="font-size:12px;color:var(--muted);padding:10px 0">${isZh ? "尚未有 ★5 紀錄" : "まだ ★5 履歴がありません"}</div>`;
 
       const titleMain = isZh ? p.name_zh : p.name_jp;
-      const titleSub = isZh ? `${p.name_jp}・硬保底 ${p.pity_hard} 抽` : `${p.name_zh}・天井 ${p.pity_hard} 連`;
+      const titleSub = isZh ? `${p.name_jp}・硬保底 ${p.pity_hard} 抽` : `ハード天井 ${p.pity_hard} 連（仮天井 ${p.pity_soft} 連）`;
       return `
         <div class="card pool-card">
           <div class="pool-head">
@@ -2399,8 +2401,9 @@ function applyMapTransform() {
 }
 
 function renderMapPins() {
+  const isZh = currentLang === "zh";
   $("mapPinsLayer").innerHTML = mapView.pins
-    .map((p, idx) => `<div class="map-pin" style="left:${p.x}px;top:${p.y}px" title="${escapeHtml(p.label)} (點一下刪除)" onclick="removeMapPin(${idx})"></div>`)
+    .map((p, idx) => `<div class="map-pin" style="left:${p.x}px;top:${p.y}px" title="${escapeHtml(p.label)} (${isZh ? "點一下刪除" : "クリックで削除"})" onclick="removeMapPin(${idx})"></div>`)
     .join("");
 }
 
@@ -2413,7 +2416,7 @@ window.removeMapPin = (idx) => {
 function loadSelectedMap() {
   const name = $("mapSelect").value;
   $("mapHint").style.display = "block";
-  $("mapHint").textContent = "正在載入本機高清大圖…";
+  $("mapHint").textContent = currentLang === "zh" ? "正在載入本機高清大圖…" : "ローカル高解像度マップを読み込み中…";
   const img = $("mapImg");
   img.onload = () => {
     $("mapHint").style.display = "none";
@@ -2425,7 +2428,7 @@ function loadSelectedMap() {
     mapView.pins = JSON.parse(localStorage.getItem(`ap_pins_${name}`) || "[]");
     applyMapTransform();
     renderMapPins();
-    toast("高清大圖載入完成✦");
+    toast(currentLang === "zh" ? "高清大圖載入完成✦" : "マップの読み込みが完了しました✦");
   };
   img.onerror = () => {
     img.style.display = "none";
@@ -2781,14 +2784,14 @@ function getWiki() {
 
 window.openWikiFolder = async () => {
   await api("/api/wiki/open-folder", { method: "POST" });
-  toast("已開啟 data/wiki 資料夾✦");
+  toast(currentLang === "zh" ? "已開啟 data/wiki 資料夾✦" : "data/wiki フォルダを開きました✦");
 };
 
 window.reloadWikiDb = async () => {
   const w = await api("/api/wiki/reload", { method: "POST" });
   if (state.data) state.data.wiki = w;
   renderAllWikiPages();
-  toast("已重新載入 data/wiki/database.json ✦");
+  toast(currentLang === "zh" ? "已重新載入 data/wiki/database.json ✦" : "data/wiki/database.json を再読み込みしました✦");
 };
 
 window.jumpToMap = (mapId) => {
@@ -2820,7 +2823,7 @@ function renderKiboDex() {
     .map((k) => {
       const e = em[k.el] || { color: "#818cf8", name: k.el, name_zh: k.el };
       const title = currentLang === "zh" ? k.name_zh : k.name_jp;
-      const sub = currentLang === "zh" ? k.name_jp : k.name_zh;
+      const sub = currentLang === "zh" ? k.name_jp : "";
       return `
         <div class="card char-card" style="--char-el-color:${e.color}">
           <div style="display:flex;justify-content:space-between;align-items:center">
@@ -4302,7 +4305,7 @@ function renderGearOptimizer() {
   optimizeGearForHero();
   const plans = fullSyncState.goLastPlans;
   if (!plans.length) {
-    $("goptTopTbody").innerHTML = `<tr><td colspan="7" style="padding:24px;color:var(--muted)">無符合條件的配裝組合</td></tr>`;
+    $("goptTopTbody").innerHTML = `<tr><td colspan="7" style="padding:24px;color:var(--muted)">${currentLang === "zh" ? "無符合條件的配裝組合" : "条件に一致する装備構成がありません"}</td></tr>`;
     return;
   }
 
@@ -5215,8 +5218,8 @@ Object.assign(I18N.ja, {
   ocr_maxp_lbl: "最大ページ",
   ocr_caughtup: "既存記録に追いついたら自動停止（補完完了で終了／OFFで最終頁まで全走査）",
   ocr_autopool: "🎯 左側のガチャタブを自動検出（手動切替不要）",
-  ocr_btn_allpools: "🚀 全ガチャ一括連掃",
-  ocr_btn_auto: "▶ 自動めくり採集",
+  ocr_btn_allpools: "🚀 全ガチャ一括取得",
+  ocr_btn_auto: "▶ 自動めくり取得",
   ocr_btn_watch: "🖐️ 手動めくり常時監視",
   ocr_btn_stop: "■ 停止",
   ocr_log_wait: "待機中… 座標を校準してから開始してください。",
@@ -5239,7 +5242,7 @@ Object.assign(I18N.ja, {
   team_clear: "編成クリア",
   matrix_title: "10×10 属性相性マトリクス（行＝攻撃側 → 列＝敵側｜有利 1.25× / 不利 0.75×）",
   bak_title: "UIGF v4.0 / JSON バックアップ管理",
-  bak_sub: "すべての抽卡記録はローカルの <code>data/profiles/</code> に JSON で保存されます。180日を過ぎてゲーム内から消える前に定期的にエクスポートしておくと安心です。",
+  bak_sub: "すべてのガチャ履歴はローカルの <code>data/profiles/</code> に JSON で保存されます。180日を過ぎてゲーム内から消える前に定期的にエクスポートしておくと安心です。",
   bak_exp: "📤 UIGF v4.0 JSON を保存",
   bak_imp: "📥 JSON ファイルをインポート",
   bak_demo: "✨ 見本データ（デモ）を読み込む",
@@ -8829,12 +8832,63 @@ applyLang = function (lang) {
     "0": ["白色 (★1)", "白 (★1)"],
   });
 
+  // Localize tooltips (data-i18n-title)
+  const titleDict = isZh
+    ? { tt_theme: "深色 / 亮色主題", tt_lang: "繁體中文 / 日本語", tt_update: "GitHub Releases 版本檢查與更新", tt_map_dl: "下載或更新離線地圖", tt_zoom_in: "放大", tt_zoom_out: "縮小", tt_zoom_reset: "重設視角" }
+    : { tt_theme: "ダーク / ライトテーマ", tt_lang: "繁体字中国語 / 日本語", tt_update: "GitHub Releases バージョン確認・更新", tt_map_dl: "オフラインマップをダウンロード・更新", tt_zoom_in: "拡大", tt_zoom_out: "縮小", tt_zoom_reset: "視点リセット" };
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const k = el.getAttribute("data-i18n-title");
+    if (titleDict[k]) el.setAttribute("title", titleDict[k]);
+  });
+
+  // Update Settings page title & static labels even before Settings is opened
+  if ($("view-settings")?.classList.contains("active") && $("pageTitleText")) {
+    $("pageTitleText").textContent = isZh ? "設定・離線資料包" : "設定・オフラインパック";
+  }
+  setTxt("stPageTitle", "⚙️ 資料來源與離線語言包設定", "⚙️ データソース・オフラインパック設定");
+  setTxt("stPageSub", "自由選擇「本地離線秒開」或「線上即時讀取」，並可分別下載或管理日文基礎資料包、繁體中文翻譯包與高清地圖包。", "ローカルオフライン即時表示／オンライン取得を切り替え、日本語・繁体字・高解像度マップパックを個別に管理できます。");
+  setTxt("stModeHeading", "📡 資料讀取模式", "📡 データ読み込みモード");
+  setTxt("stModeLocalTitle", "💾 本地離線模式（推薦）", "💾 ローカルオフライン（推奨）");
+  setTxt("stModeLocalTag", "15ms 秒開", "即時表示");
+  setTxt("stModeLocalDesc", "完全讀取本機已下載的離線資料包，點擊角色／奇波／裝備／料理皆毫秒開啟、不依賴網路。", "ダウンロード済みのローカルパックから直接読み込み、高速・オフラインで閲覧できます。");
+  setTxt("stModeOnlineTitle", "🌐 線上即時模式", "🌐 オンライン即時取得");
+  setTxt("stModeOnlineTag", "免佔空間", "省容量");
+  setTxt("stModeOnlineDesc", "優先讀本地快取，若遇到尚未下載的新項目則自動即時從網路抓取並補存。", "未キャッシュの項目を開いた際、自動でオンラインから最新データを取得します。");
+  setTxt("stPacksHeading", "📦 本地離線資料包管理（可分開下載日語／繁中）", "📦 オフラインデータパック管理（日本語／繁体字を個別管理）");
+
+  // Update ExpCalc / FieldExp / TalentPlan static headers even before data loads
+  setTxt("ecPageTitle", "⚡ 經驗值計算機（角色／靈子／奇波）", "⚡ 経験値計算機（キャラ／アニマ／キボ）");
+  setTxt("ecPageSub", "精準試算角色、靈子、奇波升級所需的經驗結晶／果實、尤尼與突破費用（同步 promilia.ennead.cc）。", "キャラ・アニマ・キボのレベルアップに必要な経験値素材・ユニ・突破コストを計算します。");
+  setTxt("ecTabChar", "角色", "キャラ");
+  setTxt("ecTabAnima", "靈子", "アニマ");
+  setTxt("ecTabKibo", "奇波", "キボ");
+  setTxt("ecRarLbl", "靈子稀有度", "アニマレア度");
+  setTxt("ecStartLbl", "目前等級", "現在Lv");
+  setTxt("ecEndLbl", "目標等級", "目標Lv");
+  setTxt("ecPresetsLbl", "快速目標", "クイック設定");
+  setTxt("fePageTitle", "🍎 討伐經驗值與升級曲線", "🍎 討伐経験値・レベル曲線");
+  setTxt("fePageSub", "查詢野外敵人／頭目討伐可獲得的角色與奇波經驗、尤尼、好感度與元素微粒，以及 Lv.1–100 升級經驗表。", "フィールド敵・ボス討伐時の経験値・ユニ・好感度・元素粒子と Lv.1–100 必要経験値表を確認できます。");
+  setTxt("feTabEnemies", "野外討伐收益", "フィールド討伐報酬");
+  setTxt("feTabCurve", "Lv.1–100 經驗表", "Lv.1–100 必要経験値");
+  setTxt("tpPageTitle", "💎 奇波潛在能力 SSS 養成規劃器", "💎 キボ潜在能力 SSS 育成プランナー");
+  setTxt("tpPageSub", "設定奇波目前 6 項能力評級（F～SSS）與目標評級，即時計算訓練升級機率、預期補給消耗與潛在能力果實需求。", "現在の6能力ランク（F〜SSS）と目標ランクから、訓練成功率・期待コスト・潜在能力の実必要数を計算します。");
+  setTxt("tpBtnAllD", "全部設為 D", "すべて D");
+  setTxt("tpBtnAllSSS", "目標全 SSS", "目標すべて SSS");
+
+  // Map select options
+  setSelectOpts("mapSelect", {
+    "100000": ["新芽山谷 (100000)", "芽吹の谷 (100000)"],
+    "101000": ["弗利斯 (101000)", "フリス (101000)"],
+    "200000": ["夏露露村 (200000)", "シャルル村 (200000)"],
+  });
+
   // Re-render dynamic views so JA/ZH updates instantly across all pages
   if (typeof renderMapCategoryBar === "function" && mapPinState?.data) renderMapCategoryBar();
   if (typeof renderHuntPage === "function" && huntState?.loaded) renderHuntPage();
-  if (typeof renderEggRoutePage === "function" && eggRouteState?.data) renderEggRoutePage();
-  if (typeof renderPityCalc === "function") renderPityCalc();
-  if (typeof renderMarketPage === "function" && marketState?.data) renderMarketPage();
+  if (typeof renderEggRoutesPage === "function" && eggRouteState?.data) renderEggRoutesPage();
+  if (typeof updatePityCalc === "function") updatePityCalc();
+  if (typeof renderMarketPlanner === "function" && mkState?.data) renderMarketPlanner();
+  if (typeof renderEggsExplorer === "function" && eggsState?.data) renderEggsExplorer();
   if (typeof renderAllEnneadViews === "function" && enneadState?.data?.animas?.length) {
     populateEnneadFilters();
     renderAllEnneadViews();
