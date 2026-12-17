@@ -1101,7 +1101,7 @@ $("btnCommitTest").addEventListener("click", async () => {
   await loadState(targetUid);
 });
 
-async function startCaptureMode(watchOnly) {
+async function startCaptureMode(watchOnly, scanAllPools = false) {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   await api("/api/roi", {
     method: "POST",
@@ -1121,10 +1121,15 @@ async function startCaptureMode(watchOnly) {
       watch_only: watchOnly,
       auto_uid: $("chkAutoUid") ? $("chkAutoUid").checked : true,
       auto_pool: $("chkAutoPool") ? $("chkAutoPool").checked : true,
+      scan_all_pools: scanAllPools,
     }),
   });
   toast(
-    watchOnly
+    scanAllPools
+      ? isZh
+        ? "已啟動「全卡池一鍵連掃」（請於 3 秒內切回遊戲抽卡紀錄畫面）✦"
+        : "「全ガチャ一括連掃」を開始しました（3秒以内に履歴画面へ）✦"
+      : watchOnly
       ? isZh
         ? "已啟動手動翻頁常時監視（按停止鍵結束）✦"
         : "手動めくり常時監視を開始しました（停止するまで継続）✦"
@@ -1133,6 +1138,10 @@ async function startCaptureMode(watchOnly) {
       : "自動採集を開始しました（3秒以内にゲーム画面へ）"
   );
   startPolling();
+}
+
+if ($("btnStartAllPools")) {
+  $("btnStartAllPools").addEventListener("click", () => startCaptureMode(false, true));
 }
 
 $("btnStartAuto").addEventListener("click", () => startCaptureMode(false));
@@ -4882,6 +4891,7 @@ Object.assign(I18N.zh, {
   ocr_maxp_lbl: "最大頁數",
   ocr_caughtup: "追上既有紀錄時自動停止（補齊即停／取消勾選則掃描至最後一頁）",
   ocr_autopool: "🎯 自動偵測左側卡池分頁（免手動切換目標卡池）",
+  ocr_btn_allpools: "🚀 全卡池一鍵連掃",
   ocr_btn_auto: "▶ 自動翻頁採集",
   ocr_btn_watch: "🖐️ 手動翻頁常時監視",
   ocr_btn_stop: "■ 停止",
@@ -4956,6 +4966,7 @@ Object.assign(I18N.ja, {
   ocr_maxp_lbl: "最大ページ",
   ocr_caughtup: "既存記録に追いついたら自動停止（補完完了で終了／OFFで最終頁まで全走査）",
   ocr_autopool: "🎯 左側のガチャタブを自動検出（手動切替不要）",
+  ocr_btn_allpools: "🚀 全ガチャ一括連掃",
   ocr_btn_auto: "▶ 自動めくり採集",
   ocr_btn_watch: "🖐️ 手動めくり常時監視",
   ocr_btn_stop: "■ 停止",

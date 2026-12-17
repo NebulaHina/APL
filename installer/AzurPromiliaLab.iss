@@ -1,6 +1,6 @@
 ; AzurPromilia Lab — Windows Setup Installer Script (Inno Setup 6)
 #define MyAppName "AzurPromilia Lab"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.2.2"
 #define MyAppPublisher "AzurPromilia Lab"
 #define MyAppExeName "AzurPromilia Lab.exe"
 

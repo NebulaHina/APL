@@ -1159,6 +1159,7 @@ impl CaptureController {
         watch_only: bool,
         auto_uid: bool,
         auto_pool: bool,
+        scan_all_pools: bool,
         on_records: F,
     ) where
         F: Fn(Option<String>, Vec<GachaRecord>) -> usize + Send + 'static,
@@ -1172,16 +1173,20 @@ impl CaptureController {
         }
         let ctrl = self.clone();
 
-        if watch_only {
+        if scan_all_pools {
             ctrl.log(format!(
-                "【手動めくり常時監視モード】開始（対象: {}、左側卡池自動偵測={}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
-                pool_id,
+                "【全卡池一鍵連掃模式】開始（自動依序點選左側 5 個卡池、每池上限 {} 頁、補完即停={}）。3秒內請切回遊戲抽卡紀錄畫面…",
+                max_pages,
+                if stop_on_caught_up { "ON" } else { "OFF" }
+            ));
+        } else if watch_only {
+            ctrl.log(format!(
+                "【手動めくり常時監視モード】開始（左側卡池強制確認={}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
                 if auto_pool { "ON" } else { "OFF" }
             ));
         } else {
             ctrl.log(format!(
-                "【自動ページ送りモード】開始（対象: {}、上限 {} ページ、補完即停止={}、左側卡池自動偵測={}）。3秒以内にゲーム画面を最前面にしてください…",
-                pool_id,
+                "【自動ページ送りモード】開始（上限 {} ページ、補完即停止={}、左側卡池強制確認={}）。3秒以内にゲーム画面を最前面にしてください…",
                 max_pages,
                 if stop_on_caught_up { "ON" } else { "OFF" },
                 if auto_pool { "ON" } else { "OFF" }
@@ -1200,13 +1205,192 @@ impl CaptureController {
                 }
             }
 
+            let delay_ms = (roi.click_delay_sec.clamp(0.3, 5.0) * 1000.0) as u64;
+            let mut locked_uid: Option<String> = None;
+
+            if scan_all_pools {
+                let mut visited_labels: std::collections::HashSet<String> = std::collections::HashSet::new();
+                let mut pools_done = 0usize;
+                let mut total_added = 0usize;
+
+                for slot_idx in 0..5usize {
+                    if ctrl.stop_flag.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let frame0 = match capture_primary_screen() {
+                        Ok(f) => f,
+                        Err(e) => {
+                            ctrl.log(format!("キャプチャエラー: {}", e));
+                            break;
+                        }
+                    };
+                    let (sw, sh) = frame0.dimensions();
+                    let tx = ((roi.pool_box.x + roi.pool_box.w * 0.50) * sw as f64) as i32;
+                    let ty = ((roi.pool_box.y + roi.pool_box.h * ((slot_idx as f64 + 0.5) / 5.0)) * sh as f64) as i32;
+                    ctrl.log(format!("🖱️ [卡池 {}/5] 點選左側第 {} 個分頁…", slot_idx + 1, slot_idx + 1));
+                    if !click_left_at(tx, ty, sw, sh) {
+                        ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請點擊「🛡️ 以管理員身分重啟」後再使用全卡池連掃。");
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(900));
+
+                    if ctrl.stop_flag.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let check_frame = match capture_primary_screen() {
+                        Ok(f) => f,
+                        Err(_) => continue,
+                    };
+                    let (det_pool_opt, det_label) = detect_pool_from_image(&check_frame, &roi);
+                    let Some(det_pool) = det_pool_opt else {
+                        ctrl.log(format!("⏭️ [卡池 {}/5] 未偵測到左側高亮分頁（可能已隱藏或視窗被遮擋），略過此槽位。", slot_idx + 1));
+                        continue;
+                    };
+                    if visited_labels.contains(&det_label) {
+                        ctrl.log(format!("⏭️ [卡池 {}/5] 偵測到已掃描過的分頁「{}」，略過重複掃描。", slot_idx + 1, det_label));
+                        continue;
+                    }
+                    visited_labels.insert(det_label.clone());
+                    pools_done += 1;
+                    ctrl.log(format!("🎯 [卡池 {}/5] 已確認左側卡池：{}（{}），開始自動翻頁…✦", slot_idx + 1, det_label, det_pool));
+
+                    let mut prev_sig = String::new();
+                    let mut same_streak = 0usize;
+                    let mut empty_streak = 0usize;
+                    let mut caught_up_streak = 0usize;
+                    let mut scanned_pages = 0usize;
+
+                    loop {
+                        if ctrl.stop_flag.load(Ordering::SeqCst) || scanned_pages >= max_pages {
+                            break;
+                        }
+                        let frame = match capture_primary_screen() {
+                            Ok(f) => f,
+                            Err(_) => break,
+                        };
+                        let (w, h) = frame.dimensions();
+                        match scan_history_image(&frame, &roi, det_pool, true) {
+                            Ok(res) => {
+                                // Strict pool guard: never write if left pool disappeared or switched unexpectedly
+                                let cur_det = res["detected_pool"].as_str();
+                                if cur_det.is_none() {
+                                    empty_streak += 1;
+                                    ctrl.log("⚠️ 未偵測到左側卡池，本頁不寫入（請勿遮擋遊戲視窗）");
+                                    if empty_streak >= 2 {
+                                        break;
+                                    }
+                                    thread::sleep(Duration::from_millis(500));
+                                    continue;
+                                }
+                                let eff_pool = cur_det.unwrap_or(det_pool);
+                                let recs: Vec<GachaRecord> = serde_json::from_value(res["records"].clone()).unwrap_or_default();
+                                let skipped = res["skipped"].as_u64().unwrap_or(0) as usize;
+                                let page_txt = res["page_text"].as_str().unwrap_or("");
+                                let page_cur = res["page_cur"].as_u64().map(|v| v as usize);
+                                let page_total = res["page_total"].as_u64().map(|v| v as usize);
+
+                                if auto_uid && locked_uid.is_none() {
+                                    if let Some(uid_str) = res["detected_uid"].as_str() {
+                                        if !uid_str.is_empty() {
+                                            locked_uid = Some(uid_str.to_string());
+                                            if let Ok(mut g) = ctrl.detected_uid.lock() {
+                                                *g = Some(uid_str.to_string());
+                                            }
+                                            ctrl.log(format!("🆔 識別到畫面 UID：{}（自動存檔至該帳號）✦", uid_str));
+                                        }
+                                    }
+                                }
+
+                                if recs.is_empty() {
+                                    empty_streak += 1;
+                                    if empty_streak >= 2 {
+                                        ctrl.log(format!("📭 「{}」無更多抽卡紀錄，切換下一個卡池。", det_label));
+                                        break;
+                                    }
+                                    thread::sleep(Duration::from_millis(500));
+                                    continue;
+                                }
+                                empty_streak = 0;
+
+                                let sig = format!(
+                                    "pool={}|p={}|{}",
+                                    eff_pool,
+                                    page_cur.map(|v| v.to_string()).unwrap_or_default(),
+                                    recs.iter().map(|r| format!("{}:{}:{}", r.name, r.rank, r.time)).collect::<Vec<_>>().join("|")
+                                );
+                                if sig == prev_sig {
+                                    same_streak += 1;
+                                    if same_streak >= 3 {
+                                        ctrl.log(format!("✅ 「{}」已翻至最後一頁，切換下一個卡池。", det_label));
+                                        break;
+                                    }
+                                    let nx = (roi.next_btn.x * w as f64) as i32;
+                                    let ny = (roi.next_btn.y * h as f64) as i32;
+                                    let _ = click_left_at(nx, ny, w, h);
+                                    thread::sleep(Duration::from_millis(delay_ms));
+                                    continue;
+                                }
+
+                                same_streak = 0;
+                                prev_sig = sig;
+                                scanned_pages += 1;
+
+                                let mut ordered = recs.clone();
+                                ordered.reverse();
+                                let added = on_records(locked_uid.clone(), ordered);
+                                total_added += added;
+                                ctrl.log(format!(
+                                    "[{}] 第 {} 頁：有效 {} 筆（新增 {} 筆／過濾 {} 筆） {}",
+                                    det_label, scanned_pages, recs.len(), added, skipped, page_txt
+                                ));
+
+                                if stop_on_caught_up && added == 0 {
+                                    caught_up_streak += 1;
+                                    if caught_up_streak >= 2 {
+                                        ctrl.log(format!("✅ 「{}」已追上既有紀錄（補完），切換下一個卡池。", det_label));
+                                        break;
+                                    }
+                                } else {
+                                    caught_up_streak = 0;
+                                }
+
+                                if let (Some(cur), Some(tot)) = (page_cur, page_total) {
+                                    if tot > 0 && cur >= tot {
+                                        ctrl.log(format!("✅ 「{}」到達最終頁（{}/{}），切換下一個卡池。", det_label, cur, tot));
+                                        break;
+                                    }
+                                }
+
+                                let nx = (roi.next_btn.x * w as f64) as i32;
+                                let ny = (roi.next_btn.y * h as f64) as i32;
+                                if !click_left_at(nx, ny, w, h) {
+                                    ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！");
+                                    break;
+                                }
+                                thread::sleep(Duration::from_millis(delay_ms));
+                            }
+                            Err(e) => {
+                                ctrl.log(format!("OCR エラー: {}", e));
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                ctrl.log(format!(
+                    "🎉 全卡池一鍵連掃完成！共確認 {} 個卡池、總計新增 {} 筆紀錄✦",
+                    pools_done, total_added
+                ));
+                ctrl.running.store(false, Ordering::SeqCst);
+                return;
+            }
+
             let mut prev_sig = String::new();
             let mut same_streak = 0usize;
+            let mut no_pool_streak = 0usize;
             let mut caught_up_streak = 0usize;
             let mut scanned_pages = 0usize;
-            let mut locked_uid: Option<String> = None;
             let mut last_pool_label = String::new();
-            let delay_ms = (roi.click_delay_sec.clamp(0.3, 5.0) * 1000.0) as u64;
 
             loop {
                 if ctrl.stop_flag.load(Ordering::SeqCst) {
@@ -1222,6 +1406,26 @@ impl CaptureController {
                         let (w, h) = frame.dimensions();
                         match scan_history_image(&frame, &roi, &pool_id, auto_pool) {
                             Ok(res) => {
+                                // Strict pool guard when auto_pool is enabled: NEVER dump records into wrong fallback pool!
+                                if auto_pool && res["detected_pool"].as_str().is_none() {
+                                    if watch_only {
+                                        thread::sleep(Duration::from_millis(650));
+                                        continue;
+                                    }
+                                    no_pool_streak += 1;
+                                    ctrl.log(format!(
+                                        "⚠️ 未偵測到左側卡池分頁，本頁不寫入以避免塞錯卡池 ({}/3) — 請確認遊戲在最前景且粉紅框對齊左側分頁。",
+                                        no_pool_streak
+                                    ));
+                                    if no_pool_streak >= 3 {
+                                        ctrl.log("⛔ 連續 3 次無法確認左側卡池，已安全停止（未寫入任何錯誤資料）。");
+                                        break;
+                                    }
+                                    thread::sleep(Duration::from_millis(650));
+                                    continue;
+                                }
+                                no_pool_streak = 0;
+
                                 let recs: Vec<GachaRecord> = serde_json::from_value(res["records"].clone()).unwrap_or_default();
                                 let skipped = res["skipped"].as_u64().unwrap_or(0) as usize;
                                 let page_txt = res["page_text"].as_str().unwrap_or("");
@@ -1232,7 +1436,7 @@ impl CaptureController {
 
                                 if auto_pool && !det_pool_lbl.is_empty() && det_pool_lbl != last_pool_label {
                                     last_pool_label = det_pool_lbl.to_string();
-                                    ctrl.log(format!("🎯 偵測到左側卡池：{}（{}）✦", det_pool_lbl, eff_pool));
+                                    ctrl.log(format!("🎯 已確認左側卡池：{}（{}）✦", det_pool_lbl, eff_pool));
                                 }
 
                                 if auto_uid && locked_uid.is_none() {

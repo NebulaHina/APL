@@ -520,8 +520,9 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                         let watch_only = body["watch_only"].as_bool().unwrap_or(false);
                         let auto_uid = body["auto_uid"].as_bool().unwrap_or(true);
                         let auto_pool = body["auto_pool"].as_bool().unwrap_or(true);
+                        let scan_all_pools = body["scan_all_pools"].as_bool().unwrap_or(false);
                         let roi = load_roi();
-                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, auto_pool, move |det_uid, recs| {
+                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, auto_pool, scan_all_pools, move |det_uid, recs| {
                             let target = det_uid.or_else(|| uid.clone());
                             if let Some(ref tu) = target {
                                 let exists = list_profiles().iter().any(|p| p.uid == *tu);
