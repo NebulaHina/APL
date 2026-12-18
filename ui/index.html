@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" data-i18n-title="tt_update" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.13</span>
+          <span id="sidebarVerText">v0.2.14</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -284,8 +284,8 @@
                   </div>
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cbd5e1;cursor:pointer">
-                  <input id="chkStopCaughtUp" type="checkbox" checked />
-                  <span data-i18n="ocr_caughtup">追上既有紀錄時自動停止（補齊即停／取消勾選則掃描至最後一頁）</span>
+                  <input id="chkStopCaughtUp" type="checkbox" />
+                  <span data-i18n="ocr_caughtup">遇整頁重複時提前停止（預設關閉：已存在紀錄自動 Skip 並繼續翻下一頁核對到底）</span>
                 </label>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#34d399;cursor:pointer">
                   <input id="chkAutoUid" type="checkbox" checked />

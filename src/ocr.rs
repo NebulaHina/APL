@@ -1613,17 +1613,17 @@ impl CaptureController {
                                 });
 
                                 ctrl.log(format!(
-                                    "[{}] 第 {} 頁：有效 {}/{} 筆（新增 {} 筆／既有 {} 筆／過濾 {} 筆） {}",
+                                    "[{}] 第 {} 頁：有效 {}/{} 筆（新增 {} 筆／Skip 既有 {} 筆／過濾 {} 筆） {}",
                                     det_label, scanned_pages, recs.len(), rows_expected, added, dup_hits, skipped, page_txt
                                 ));
 
                                 if effective_stop_caught_up && added == 0 && dup_hits >= recs.len() {
-                                    ctrl.log(format!("✅ 「{}」本頁全數為既有紀錄（{} 筆），立即切換下一個卡池✦", det_label, dup_hits));
+                                    ctrl.log(format!("✅ 「{}」本頁全數為既有紀錄（{} 筆），依設定提前切換下一個卡池✦", det_label, dup_hits));
                                     break;
                                 }
 
                                 if let (Some(cur), Some(tot)) = (page_cur, eff_total) {
-                                    if tot > 0 && cur >= tot {
+                                    if tot >= 2 && cur >= tot {
                                         ctrl.log(format!("✅ 「{}」到達最終頁（{}/{}），切換下一個卡池。", det_label, cur, tot));
                                         break;
                                     }
@@ -1839,7 +1839,7 @@ impl CaptureController {
                         });
 
                         ctrl.log(format!(
-                            "第 {} 頁完成：有效 {}/{} 筆（新增 {} 筆／既有 {} 筆／過濾雜訊 {} 筆） {}",
+                            "第 {} 頁完成：有效 {}/{} 筆（新增 {} 筆／Skip 既有 {} 筆／過濾雜訊 {} 筆） {}",
                             scanned_pages, recs.len(), rows_expected, added, dup_hits, skipped, page_txt
                         ));
                         if let Some(warns) = res["warnings"].as_array() {
@@ -1851,13 +1851,13 @@ impl CaptureController {
                         }
 
                         if effective_stop_caught_up && added == 0 && dup_hits >= recs.len() {
-                            ctrl.log(format!("✅ 本頁全數為既有紀錄（{} 筆），已追上存檔進度，立即停止掃描✦", dup_hits));
+                            ctrl.log(format!("✅ 本頁全數為既有紀錄（{} 筆），依設定提前停止掃描✦", dup_hits));
                             break;
                         }
 
                         if !watch_only {
                             if let (Some(cur), Some(tot)) = (page_cur, eff_total) {
-                                if tot > 0 && cur >= tot {
+                                if tot >= 2 && cur >= tot {
                                     ctrl.log(format!("最終ページ（{}/{}）に到達しました！完了✦", cur, tot));
                                     break;
                                 }
