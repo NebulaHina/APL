@@ -238,15 +238,104 @@ pub fn normalize_record_time(t: &str) -> String {
     s.to_string()
 }
 
+fn parse_ocr_id_parts(id: &str) -> Option<(i64, usize)> {
+    // Format: r-<batch_ts_ms>-<row_idx>
+    let rest = id.strip_prefix("r-")?;
+    let (ts_s, idx_s) = rest.rsplit_once('-')?;
+    let ts = ts_s.parse::<i64>().ok()?;
+    let idx = idx_s.parse::<usize>().ok()?;
+    Some((ts, idx))
+}
+
+/// Sort records in true chronological order (oldest -> newest).
+/// Because OCR scans Page 1 (newest) first and deeper pages (older) later,
+/// within the SAME timestamp minute (`YYYY-MM-DD HH:MM`), an EARLIER scan batch
+/// (smaller `batch_ts`) is NEWER than a LATER scan batch (larger `batch_ts`),
+/// while within the same batch a larger `idx` is NEWER (already reversed per page).
+pub fn sort_profile_records(records: &mut [GachaRecord]) {
+    records.sort_by(|a, b| {
+        let key_a = if a.time.is_empty() {
+            "9999-99-99 99:99:99".to_string()
+        } else if a.time.len() == 16 {
+            format!("{}:00", a.time)
+        } else {
+            a.time.clone()
+        };
+        let key_b = if b.time.is_empty() {
+            "9999-99-99 99:99:99".to_string()
+        } else if b.time.len() == 16 {
+            format!("{}:00", b.time)
+        } else {
+            b.time.clone()
+        };
+        key_a.cmp(&key_b).then_with(|| {
+            match (parse_ocr_id_parts(&a.id), parse_ocr_id_parts(&b.id)) {
+                (Some((ts_a, idx_a)), Some((ts_b, idx_b))) => {
+                    // Larger batch_ts = scanned later = older page -> comes FIRST
+                    ts_b.cmp(&ts_a).then_with(|| idx_a.cmp(&idx_b))
+                }
+                _ => a.id.cmp(&b.id),
+            }
+        })
+    });
+}
+
+/// Snap a newly OCR-detected UID (e.g. `JP-849188003293`) to an existing profile
+/// if the numeric part has the same length (>= 8) and differs by at most 2 digits
+/// (prevents 1-digit OCR slips like 3<->8 from spawning duplicate ghost profiles).
+pub fn resolve_similar_existing_uid(detected_uid: &str) -> (String, bool) {
+    let clean = sanitize_uid(detected_uid);
+    let profiles = list_profiles();
+    if profiles.iter().any(|p| p.uid == clean) {
+        return (clean, false);
+    }
+    let det_digits: String = clean.chars().filter(|c| c.is_ascii_digit()).collect();
+    if det_digits.len() < 8 {
+        return (clean, false);
+    }
+    let mut best: Option<(usize, usize, String)> = None; // (hamming_dist, record_count, uid)
+    for p in profiles {
+        let p_digits: String = p.uid.chars().filter(|c| c.is_ascii_digit()).collect();
+        if p_digits.len() != det_digits.len() {
+            continue;
+        }
+        let dist = det_digits
+            .bytes()
+            .zip(p_digits.bytes())
+            .filter(|(a, b)| a != b)
+            .count();
+        if dist <= 2 {
+            let better = match &best {
+                None => true,
+                Some((bd, bc, _)) => dist < *bd || (dist == *bd && p.count > *bc),
+            };
+            if better {
+                best = Some((dist, p.count, p.uid));
+            }
+        }
+    }
+    if let Some((_, _, matched_uid)) = best {
+        (matched_uid, true)
+    } else {
+        (clean, false)
+    }
+}
+
 pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Result<usize, String> {
+    merge_records_detailed(profile, incoming).map(|(added, _)| added)
+}
+
+/// Merge incoming records into `profile`, returning `(added_count, existing_duplicate_hits)`.
+/// `existing_duplicate_hits` counts how many incoming rows matched records that were ALREADY
+/// saved in `profile` BEFORE this call (so OCR can stop immediately when catching up).
+pub fn merge_records_detailed(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Result<(usize, usize), String> {
     let valid_pools: HashSet<&str> = POOLS.iter().map(|p| p.id).collect();
-    let mut seen_ids: HashSet<String> = profile
+    let existing_ids: HashSet<String> = profile
         .records
         .iter()
         .map(|r| r.id.clone())
         .collect();
-    // Strict deduplication on (pool_id, normalized_time, normalized_name)
-    let mut seen_sig: HashSet<(String, String, String)> = profile
+    let existing_sig: HashSet<(String, String, String)> = profile
         .records
         .iter()
         .filter(|r| !r.time.is_empty())
@@ -259,7 +348,11 @@ pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Resul
         })
         .collect();
 
+    let mut seen_ids = existing_ids.clone();
+    let mut seen_sig = existing_sig.clone();
+
     let mut added = 0usize;
+    let mut existing_hits = 0usize;
     let base_ts = Local::now().timestamp_millis();
     for (idx, mut rec) in incoming.into_iter().enumerate() {
         if !valid_pools.contains(rec.pool_id.as_str()) {
@@ -282,6 +375,11 @@ pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Resul
             rec.id = format!("r-{}-{:04}", base_ts, idx);
         }
         let sig = (rec.pool_id.clone(), rec.time.clone(), rec.name.clone());
+        let hit_existing = existing_ids.contains(&rec.id) || (!rec.time.is_empty() && existing_sig.contains(&sig));
+        if hit_existing {
+            existing_hits += 1;
+            continue;
+        }
         if seen_ids.contains(&rec.id) || (!rec.time.is_empty() && seen_sig.contains(&sig)) {
             continue;
         }
@@ -293,29 +391,13 @@ pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Resul
         added += 1;
     }
 
-    profile.records.sort_by(|a, b| {
-        let key_a = if a.time.is_empty() {
-            "9999-99-99 99:99:99".to_string()
-        } else if a.time.len() == 16 {
-            format!("{}:00", a.time)
-        } else {
-            a.time.clone()
-        };
-        let key_b = if b.time.is_empty() {
-            "9999-99-99 99:99:99".to_string()
-        } else if b.time.len() == 16 {
-            format!("{}:00", b.time)
-        } else {
-            b.time.clone()
-        };
-        key_a.cmp(&key_b).then_with(|| a.id.cmp(&b.id))
-    });
+    sort_profile_records(&mut profile.records);
 
     if added > 0 && profile.is_demo {
         profile.is_demo = false;
     }
     save_profile(profile)?;
-    Ok(added)
+    Ok((added, existing_hits))
 }
 
 pub fn delete_record(profile: &mut Profile, record_id: &str) -> Result<bool, String> {
@@ -378,7 +460,9 @@ pub fn generate_demo_profile() -> Profile {
 }
 
 pub fn compute_analytics(profile: &Profile) -> Value {
-    let total_pulls = profile.records.len();
+    let mut sorted_records = profile.records.clone();
+    sort_profile_records(&mut sorted_records);
+    let total_pulls = sorted_records.len();
     let mut total_5 = 0usize;
     let mut total_4 = 0usize;
     let mut total_3 = 0usize;
@@ -392,7 +476,7 @@ pub fn compute_analytics(profile: &Profile) -> Value {
         let mut fives = Vec::new();
         let mut count = 0usize;
 
-        for r in profile.records.iter().filter(|r| r.pool_id == pool.id) {
+        for r in sorted_records.iter().filter(|r| r.pool_id == pool.id) {
             count += 1;
             pity += 1;
             match r.rank {
@@ -472,7 +556,7 @@ pub fn compute_analytics(profile: &Profile) -> Value {
         ("C", "天井の守護者（次回に期待）")
     };
 
-    let recent: Vec<&GachaRecord> = profile.records.iter().rev().take(150).collect();
+    let recent: Vec<&GachaRecord> = sorted_records.iter().rev().take(500).collect();
 
     json!({
         "uid": profile.uid,

@@ -1066,18 +1066,42 @@ pub fn scan_uid_from_image(img: &RgbaImage, roi: &RoiConfig) -> (Option<String>,
     let uh = (roi.uid_box.h * h).clamp(1.0, h - uy1 as f64) as u32;
     let dyn_img = DynamicImage::ImageRgba8(img.clone());
     let ucrop_raw = dyn_img.crop_imm(ux1, uy1, uw, uh).to_rgba8();
-    let ucrop_prep = preprocess_small_digits(&ucrop_raw, 96, 18);
-    let raw = winrt_ocr_digits_rgba(&ucrop_prep).unwrap_or_default().trim().to_string();
-    if let Some(uid) = extract_uid_digits(&raw) {
-        return (Some(uid), raw);
+
+    // 3-pass multi-scale OCR voting to prevent 1-digit slips (e.g. 3 <-> 8) on tiny watermarks
+    let prep_hi = preprocess_small_digits(&ucrop_raw, 140, 24);
+    let raw_hi = winrt_ocr_digits_rgba(&prep_hi).unwrap_or_default().trim().to_string();
+    let uid_hi = extract_uid_digits(&raw_hi);
+
+    let prep_md = preprocess_small_digits(&ucrop_raw, 96, 18);
+    let raw_md = winrt_ocr_digits_rgba(&prep_md).unwrap_or_default().trim().to_string();
+    let uid_md = extract_uid_digits(&raw_md);
+
+    // Fast path: if both high-contrast passes agree, return immediately
+    if uid_hi.is_some() && uid_hi == uid_md {
+        return (uid_hi, raw_hi);
     }
-    // Fallback to raw 2.5x upscale without contrast inversion in case of busy background
+
     let ucrop_fb = DynamicImage::ImageRgba8(ucrop_raw)
         .resize_exact(((uw as f64) * 2.5) as u32, ((uh as f64) * 2.5) as u32, FilterType::CatmullRom)
         .to_rgba8();
     let raw_fb = winrt_ocr_digits_rgba(&ucrop_fb).unwrap_or_default().trim().to_string();
-    let uid = extract_uid_digits(&raw_fb);
-    (uid, if raw_fb.is_empty() { raw } else { raw_fb })
+    let uid_fb = extract_uid_digits(&raw_fb);
+
+    // Majority vote across all 3 passes
+    if uid_hi.is_some() && uid_hi == uid_fb {
+        return (uid_hi, raw_hi);
+    }
+    if uid_md.is_some() && uid_md == uid_fb {
+        return (uid_md, raw_md);
+    }
+    // Fallback preference: high-res -> medium -> raw
+    if uid_hi.is_some() {
+        return (uid_hi, raw_hi);
+    }
+    if uid_md.is_some() {
+        return (uid_md, raw_md);
+    }
+    (uid_fb, if !raw_fb.is_empty() { raw_fb } else if !raw_hi.is_empty() { raw_hi } else { raw_md })
 }
 
 fn extract_uid_digits(raw: &str) -> Option<String> {
@@ -1224,7 +1248,7 @@ impl CaptureController {
         scan_all_pools: bool,
         on_records: F,
     ) where
-        F: Fn(Option<String>, Vec<GachaRecord>) -> usize + Send + 'static,
+        F: Fn(Option<String>, Vec<GachaRecord>) -> (usize, usize) + Send + 'static,
     {
         if self.running.swap(true, Ordering::SeqCst) {
             return;
@@ -1319,7 +1343,6 @@ impl CaptureController {
                     let mut prev_sig = String::new();
                     let mut same_streak = 0usize;
                     let mut empty_streak = 0usize;
-                    let mut caught_up_streak = 0usize;
                     let mut scanned_pages = 0usize;
 
                     loop {
@@ -1354,11 +1377,16 @@ impl CaptureController {
                                 if auto_uid && locked_uid.is_none() {
                                     if let Some(uid_str) = res["detected_uid"].as_str() {
                                         if !uid_str.is_empty() {
-                                            locked_uid = Some(uid_str.to_string());
+                                            let (resolved, snapped) = crate::storage::resolve_similar_existing_uid(uid_str);
+                                            locked_uid = Some(resolved.clone());
                                             if let Ok(mut g) = ctrl.detected_uid.lock() {
-                                                *g = Some(uid_str.to_string());
+                                                *g = Some(resolved.clone());
                                             }
-                                            ctrl.log(format!("🆔 識別到畫面 UID：{}（自動存檔至該帳號）✦", uid_str));
+                                            if snapped {
+                                                ctrl.log(format!("🆔 UID 校正：辨識為 {} → 自動對應既有帳號 {}✦", uid_str, resolved));
+                                            } else {
+                                                ctrl.log(format!("🆔 識別到畫面 UID：{}（自動存檔至該帳號）✦", resolved));
+                                            }
                                         }
                                     }
                                 }
@@ -1399,21 +1427,16 @@ impl CaptureController {
 
                                 let mut ordered = recs.clone();
                                 ordered.reverse();
-                                let added = on_records(locked_uid.clone(), ordered);
+                                let (added, dup_hits) = on_records(locked_uid.clone(), ordered);
                                 total_added += added;
                                 ctrl.log(format!(
-                                    "[{}] 第 {} 頁：有效 {} 筆（新增 {} 筆／過濾 {} 筆） {}",
-                                    det_label, scanned_pages, recs.len(), added, skipped, page_txt
+                                    "[{}] 第 {} 頁：有效 {} 筆（新增 {} 筆／重複 {} 筆／過濾 {} 筆） {}",
+                                    det_label, scanned_pages, recs.len(), added, dup_hits, skipped, page_txt
                                 ));
 
-                                if stop_on_caught_up && added == 0 {
-                                    caught_up_streak += 1;
-                                    if caught_up_streak >= 2 {
-                                        ctrl.log(format!("✅ 「{}」已追上既有紀錄（補完），切換下一個卡池。", det_label));
-                                        break;
-                                    }
-                                } else {
-                                    caught_up_streak = 0;
+                                if stop_on_caught_up && (dup_hits > 0 || added == 0) {
+                                    ctrl.log(format!("✅ 「{}」掃到已存檔的重複紀錄（{} 筆），立即切換下一個卡池✦", det_label, dup_hits));
+                                    break;
                                 }
 
                                 if let (Some(cur), Some(tot)) = (page_cur, page_total) {
@@ -1450,7 +1473,6 @@ impl CaptureController {
             let mut prev_sig = String::new();
             let mut same_streak = 0usize;
             let mut no_pool_streak = 0usize;
-            let mut caught_up_streak = 0usize;
             let mut scanned_pages = 0usize;
             let mut last_pool_label = String::new();
 
@@ -1504,11 +1526,16 @@ impl CaptureController {
                                 if auto_uid && locked_uid.is_none() {
                                     if let Some(uid_str) = res["detected_uid"].as_str() {
                                         if !uid_str.is_empty() {
-                                            locked_uid = Some(uid_str.to_string());
+                                            let (resolved, snapped) = crate::storage::resolve_similar_existing_uid(uid_str);
+                                            locked_uid = Some(resolved.clone());
                                             if let Ok(mut g) = ctrl.detected_uid.lock() {
-                                                *g = Some(uid_str.to_string());
+                                                *g = Some(resolved.clone());
                                             }
-                                            ctrl.log(format!("🆔 識別到畫面 UID：{}（本次採集將自動存檔至該帳號）✦", uid_str));
+                                            if snapped {
+                                                ctrl.log(format!("🆔 UID 校正：辨識為 {} → 自動對應既有帳號 {}✦", uid_str, resolved));
+                                            } else {
+                                                ctrl.log(format!("🆔 識別到畫面 UID：{}（本次採集將自動存檔至該帳號）✦", resolved));
+                                            }
                                         }
                                     }
                                 }
@@ -1564,10 +1591,10 @@ impl CaptureController {
                                 // Reverse page rows so oldest-on-page is pushed first (chronological order)
                                 let mut ordered = recs.clone();
                                 ordered.reverse();
-                                let added = on_records(locked_uid.clone(), ordered);
+                                let (added, dup_hits) = on_records(locked_uid.clone(), ordered);
                                 ctrl.log(format!(
-                                    "第 {} 頁完成：有效 {} 筆（新增 {} 筆／過濾雜訊 {} 筆） {}",
-                                    scanned_pages, recs.len(), added, skipped, page_txt
+                                    "第 {} 頁完成：有效 {} 筆（新增 {} 筆／重複 {} 筆／過濾雜訊 {} 筆） {}",
+                                    scanned_pages, recs.len(), added, dup_hits, skipped, page_txt
                                 ));
                                 if let Some(warns) = res["warnings"].as_array() {
                                     for wmsg in warns {
@@ -1577,14 +1604,9 @@ impl CaptureController {
                                     }
                                 }
 
-                                if stop_on_caught_up && added == 0 {
-                                    caught_up_streak += 1;
-                                    if caught_up_streak >= 2 {
-                                        ctrl.log("既存記録に追いつきました（補完完了）！自動で停止します✦");
-                                        break;
-                                    }
-                                } else {
-                                    caught_up_streak = 0;
+                                if stop_on_caught_up && (dup_hits > 0 || added == 0) {
+                                    ctrl.log(format!("✅ 偵測到已存檔的重複紀錄（{} 筆），立即停止掃描✦", dup_hits));
+                                    break;
                                 }
 
                                 if !watch_only {

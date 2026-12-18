@@ -11,7 +11,8 @@ use crate::ocr::{
 };
 use crate::storage::{
     compute_analytics, delete_record, export_uigf, generate_demo_profile, list_profiles,
-    load_profile, merge_records, parse_import_json, save_profile, GachaRecord, Profile, POOLS,
+    load_profile, merge_records, merge_records_detailed, parse_import_json,
+    resolve_similar_existing_uid, save_profile, GachaRecord, Profile, POOLS,
 };
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -402,7 +403,8 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                             Ok(rgba) => {
                                 let roi = load_roi();
                                 let (uid_opt, uid_text) = scan_uid_from_image(&rgba, &roi);
-                                if let Some(uid_str) = uid_opt {
+                                if let Some(raw_uid) = uid_opt {
+                                    let (uid_str, snapped) = resolve_similar_existing_uid(&raw_uid);
                                     let existing = list_profiles().iter().any(|p| p.uid == uid_str);
                                     if auto_create && !existing {
                                         let mut prof = Profile {
@@ -418,6 +420,8 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                                     json_resp(200, &json!({
                                         "ok": true,
                                         "uid": uid_str,
+                                        "raw_uid": raw_uid,
+                                        "snapped": snapped,
                                         "uid_text": uid_text,
                                         "created": auto_create && !existing
                                     }))
@@ -539,7 +543,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                                 }
                             }
                             let mut prof = load_profile(target.as_deref());
-                            merge_records(&mut prof, recs).unwrap_or(0)
+                            merge_records_detailed(&mut prof, recs).unwrap_or((0, 0))
                         });
                         json_resp(200, &json!({"ok": true, "capture": capture.status()}))
                     }
