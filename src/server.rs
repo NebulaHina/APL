@@ -10,9 +10,9 @@ use crate::ocr::{
     save_roi, scan_history_image, scan_uid_from_image, CaptureController, RoiConfig,
 };
 use crate::storage::{
-    compute_analytics, delete_record, export_uigf, generate_demo_profile, list_profiles,
-    load_profile, merge_records, merge_records_detailed, parse_import_json,
-    resolve_similar_existing_uid, save_profile, GachaRecord, Profile, POOLS,
+    build_sig_counts, compute_analytics, delete_record, export_uigf, generate_demo_profile,
+    list_profiles, load_profile, merge_records, merge_records_with_budget, parse_import_json,
+    resolve_similar_existing_uid, save_profile, GachaRecord, Profile, SigCounts, POOLS,
 };
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -519,14 +519,17 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                     Ok(body) => {
                         let uid = body["uid"].as_str().map(|s| s.to_string());
                         let pool_id = body["pool_id"].as_str().unwrap_or("character_event").to_string();
-                        let max_pages = body["max_pages"].as_u64().unwrap_or(50).clamp(1, 500) as usize;
+                        let max_pages = body["max_pages"].as_u64().unwrap_or(50).clamp(1, 999) as usize;
                         let stop_on_caught_up = body["stop_on_caught_up"].as_bool().unwrap_or(true);
                         let watch_only = body["watch_only"].as_bool().unwrap_or(false);
                         let auto_uid = body["auto_uid"].as_bool().unwrap_or(true);
                         let auto_pool = body["auto_pool"].as_bool().unwrap_or(true);
                         let scan_all_pools = body["scan_all_pools"].as_bool().unwrap_or(false);
+                        let scan_to_end = body["scan_to_end"].as_bool().unwrap_or(false);
                         let roi = load_roi();
-                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, auto_pool, scan_all_pools, move |det_uid, recs| {
+                        let session_budgets: Arc<std::sync::Mutex<std::collections::HashMap<String, SigCounts>>> =
+                            Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+                        capture.start_auto(roi, pool_id, max_pages, stop_on_caught_up, watch_only, auto_uid, auto_pool, scan_all_pools, scan_to_end, move |det_uid, recs| {
                             let target = det_uid.or_else(|| uid.clone());
                             if let Some(ref tu) = target {
                                 let exists = list_profiles().iter().any(|p| p.uid == *tu);
@@ -543,7 +546,10 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                                 }
                             }
                             let mut prof = load_profile(target.as_deref());
-                            merge_records_detailed(&mut prof, recs).unwrap_or((0, 0))
+                            let budget_key = prof.uid.clone();
+                            let mut guard = session_budgets.lock().unwrap();
+                            let budget = guard.entry(budget_key).or_insert_with(|| build_sig_counts(&prof));
+                            merge_records_with_budget(&mut prof, recs, Some(budget)).unwrap_or((0, 0))
                         });
                         json_resp(200, &json!({"ok": true, "capture": capture.status()}))
                     }

@@ -1037,6 +1037,22 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str, auto_
     }
 
     let (detected_uid, uid_text) = scan_uid_from_image(img, roi);
+    let rows_per_page = roi.rows_per_page.max(1);
+    let estimated_max_pulls = page_total.map(|t| t * rows_per_page);
+    let estimated_min_pulls = page_total.map(|t| if t > 0 { (t - 1) * rows_per_page + 1 } else { 0 });
+    let is_short_non_last_page = match (page_cur, page_total) {
+        (Some(cur), Some(tot)) if tot > 0 && cur < tot => records.len() < rows_per_page,
+        _ => false,
+    };
+    if is_short_non_last_page {
+        warnings.push(format!(
+            "非最終頁（第 {}/{} 頁）僅辨識到 {}/{} 筆，疑似漏格",
+            page_cur.unwrap_or(0),
+            page_total.unwrap_or(0),
+            records.len(),
+            rows_per_page
+        ));
+    }
 
     Ok(json!({
         "records": records,
@@ -1046,6 +1062,10 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str, auto_
         "page_text": page_text,
         "page_cur": page_cur,
         "page_total": page_total,
+        "rows_per_page": rows_per_page,
+        "estimated_max_pulls": estimated_max_pulls,
+        "estimated_min_pulls": estimated_min_pulls,
+        "is_short_non_last_page": is_short_non_last_page,
         "detected_uid": detected_uid,
         "uid_text": uid_text,
         "detected_pool": detected_pool,
@@ -1191,12 +1211,71 @@ fn click_left_at(x: i32, y: i32, screen_w: u32, screen_h: u32) -> bool {
     }
 }
 
+/// Capture and OCR the current history page, retrying up to 2 times if a non-final page
+/// detects fewer than `roi.rows_per_page` (usually 5) valid records (e.g. fade-in animation).
+fn capture_and_scan_with_retry(
+    roi: &RoiConfig,
+    pool_id: &str,
+    auto_pool: bool,
+    known_total: Option<usize>,
+) -> Result<(RgbaImage, Value), String> {
+    let rows_expected = roi.rows_per_page.max(1);
+    let mut best_frame = capture_primary_screen()?;
+    let mut best_res = scan_history_image(&best_frame, roi, pool_id, auto_pool)?;
+
+    for _attempt in 0..2 {
+        let cur_len = best_res["records"].as_array().map(|a| a.len()).unwrap_or(0);
+        if cur_len >= rows_expected {
+            break;
+        }
+        let page_cur = best_res["page_cur"].as_u64().map(|v| v as usize);
+        let page_total = best_res["page_total"].as_u64().map(|v| v as usize).or(known_total);
+        let is_definitely_last = match (page_cur, page_total) {
+            (Some(c), Some(t)) if t > 0 && c >= t => true,
+            _ => false,
+        };
+        if is_definitely_last || cur_len == 0 {
+            break;
+        }
+        thread::sleep(Duration::from_millis(320));
+        if let Ok(frame2) = capture_primary_screen() {
+            if let Ok(res2) = scan_history_image(&frame2, roi, pool_id, auto_pool) {
+                let len2 = res2["records"].as_array().map(|a| a.len()).unwrap_or(0);
+                let has_better_page = res2["page_total"].is_u64() && !best_res["page_total"].is_u64();
+                if len2 > cur_len || (len2 == cur_len && has_better_page) {
+                    best_frame = frame2;
+                    best_res = res2;
+                }
+            }
+        }
+    }
+
+    Ok((best_frame, best_res))
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct CaptureProgress {
+    pub active_pool: Option<String>,
+    pub active_pool_label: Option<String>,
+    pub current_page: Option<usize>,
+    pub max_pages: Option<usize>,
+    pub rows_per_page: usize,
+    pub estimated_max_pulls: Option<usize>,
+    pub estimated_min_pulls: Option<usize>,
+    pub scanned_pages: usize,
+    pub last_page_rows: usize,
+    pub missing_row_pages: usize,
+    pub total_added: usize,
+    pub scan_to_end: bool,
+}
+
 #[derive(Clone)]
 pub struct CaptureController {
     running: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
     logs: Arc<Mutex<Vec<String>>>,
     detected_uid: Arc<Mutex<Option<String>>>,
+    progress: Arc<Mutex<CaptureProgress>>,
 }
 
 impl CaptureController {
@@ -1206,6 +1285,10 @@ impl CaptureController {
             stop_flag: Arc::new(AtomicBool::new(false)),
             logs: Arc::new(Mutex::new(Vec::new())),
             detected_uid: Arc::new(Mutex::new(None)),
+            progress: Arc::new(Mutex::new(CaptureProgress {
+                rows_per_page: 5,
+                ..Default::default()
+            })),
         }
     }
 
@@ -1220,13 +1303,21 @@ impl CaptureController {
         }
     }
 
+    fn update_progress<F: FnOnce(&mut CaptureProgress)>(&self, f: F) {
+        if let Ok(mut g) = self.progress.lock() {
+            f(&mut g);
+        }
+    }
+
     pub fn status(&self) -> Value {
         let logs = self.logs.lock().map(|g| g.clone()).unwrap_or_default();
         let detected_uid = self.detected_uid.lock().ok().and_then(|g| g.clone());
+        let progress = self.progress.lock().map(|g| g.clone()).unwrap_or_default();
         json!({
             "running": self.running.load(Ordering::SeqCst),
             "logs": logs,
             "detected_uid": detected_uid,
+            "progress": progress,
         })
     }
 
@@ -1246,6 +1337,7 @@ impl CaptureController {
         auto_uid: bool,
         auto_pool: bool,
         scan_all_pools: bool,
+        scan_to_end: bool,
         on_records: F,
     ) where
         F: Fn(Option<String>, Vec<GachaRecord>) -> (usize, usize) + Send + 'static,
@@ -1257,24 +1349,51 @@ impl CaptureController {
         if let Ok(mut g) = self.detected_uid.lock() {
             *g = None;
         }
+        let rows_expected = roi.rows_per_page.max(1);
+        let effective_stop_caught_up = if scan_to_end { false } else { stop_on_caught_up };
+        self.update_progress(|p| {
+            *p = CaptureProgress {
+                active_pool: Some(pool_id.clone()),
+                active_pool_label: None,
+                current_page: None,
+                max_pages: None,
+                rows_per_page: rows_expected,
+                estimated_max_pulls: None,
+                estimated_min_pulls: None,
+                scanned_pages: 0,
+                last_page_rows: 0,
+                missing_row_pages: 0,
+                total_added: 0,
+                scan_to_end,
+            };
+        });
         let ctrl = self.clone();
 
         if scan_all_pools {
             ctrl.log(format!(
-                "【全卡池一鍵連掃模式】開始（自動依序點選左側 5 個卡池、每池上限 {} 頁、補完即停={}）。3秒內請切回遊戲抽卡紀錄畫面…",
-                max_pages,
-                if stop_on_caught_up { "ON" } else { "OFF" }
+                "【全卡池一鍵連掃模式】開始（自動依序點選左側 5 個卡池、每頁 {} 格、{}{}）。3秒內請切回遊戲抽卡紀錄畫面…",
+                rows_expected,
+                if scan_to_end { "一次掃到底（自動依最大頁數全掃補齊）".to_string() } else { format!("每池上限 {} 頁", max_pages) },
+                if effective_stop_caught_up { "、補完即停=ON" } else { "、補完即停=OFF" }
             ));
         } else if watch_only {
             ctrl.log(format!(
-                "【手動めくり常時監視モード】開始（左側卡池強制確認={}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
+                "【手動めくり常時監視モード】開始（每頁 {} 格、左側卡池強制確認={}）。ゲーム側でページをめくるたびに自動保存します。停止ボタンを押すまで継続します✦",
+                rows_expected,
+                if auto_pool { "ON" } else { "OFF" }
+            ));
+        } else if scan_to_end {
+            ctrl.log(format!(
+                "【⚡ 一次掃到底模式】開始（每頁 {} 格、自動偵測右下角最大頁數一路掃到最終頁並補齊漏抽、左側卡池強制確認={}）。3秒內請切回遊戲畫面…",
+                rows_expected,
                 if auto_pool { "ON" } else { "OFF" }
             ));
         } else {
             ctrl.log(format!(
-                "【自動ページ送りモード】開始（上限 {} ページ、補完即停止={}、左側卡池強制確認={}）。3秒以内にゲーム画面を最前面にしてください…",
+                "【自動ページ送りモード】開始（上限 {} ページ、每頁 {} 格、補完即停止={}、左側卡池強制確認={}）。3秒以内にゲーム画面を最前面にしてください…",
                 max_pages,
-                if stop_on_caught_up { "ON" } else { "OFF" },
+                rows_expected,
+                if effective_stop_caught_up { "ON" } else { "OFF" },
                 if auto_pool { "ON" } else { "OFF" }
             ));
         }
@@ -1344,18 +1463,32 @@ impl CaptureController {
                     let mut same_streak = 0usize;
                     let mut empty_streak = 0usize;
                     let mut scanned_pages = 0usize;
+                    let mut known_max_pages: Option<usize> = None;
+                    let mut announced_max = false;
+                    let mut pool_missing_pages = 0usize;
+
+                    ctrl.update_progress(|p| {
+                        p.active_pool = Some(det_pool.to_string());
+                        p.active_pool_label = Some(det_label.clone());
+                        p.current_page = None;
+                        p.max_pages = None;
+                        p.estimated_max_pulls = None;
+                        p.estimated_min_pulls = None;
+                        p.scanned_pages = 0;
+                    });
 
                     loop {
-                        if ctrl.stop_flag.load(Ordering::SeqCst) || scanned_pages >= max_pages {
+                        let page_cap = if scan_to_end {
+                            known_max_pages.unwrap_or(999).max(max_pages)
+                        } else {
+                            max_pages
+                        };
+                        if ctrl.stop_flag.load(Ordering::SeqCst) || scanned_pages >= page_cap {
                             break;
                         }
-                        let frame = match capture_primary_screen() {
-                            Ok(f) => f,
-                            Err(_) => break,
-                        };
-                        let (w, h) = frame.dimensions();
-                        match scan_history_image(&frame, &roi, det_pool, true) {
-                            Ok(res) => {
+                        match capture_and_scan_with_retry(&roi, det_pool, true, known_max_pages) {
+                            Ok((frame, res)) => {
+                                let (w, h) = frame.dimensions();
                                 // Strict pool guard: never write if left pool disappeared or switched unexpectedly
                                 let cur_det = res["detected_pool"].as_str();
                                 if cur_det.is_none() {
@@ -1373,6 +1506,27 @@ impl CaptureController {
                                 let page_txt = res["page_text"].as_str().unwrap_or("");
                                 let page_cur = res["page_cur"].as_u64().map(|v| v as usize);
                                 let page_total = res["page_total"].as_u64().map(|v| v as usize);
+
+                                if let Some(tot) = page_total {
+                                    if tot > 0 && tot <= 999 {
+                                        let updated = match known_max_pages {
+                                            None => true,
+                                            Some(prev) => tot > prev && tot <= prev + 50,
+                                        };
+                                        if updated {
+                                            known_max_pages = Some(tot);
+                                        }
+                                        if !announced_max {
+                                            announced_max = true;
+                                            let est_max = tot * rows_expected;
+                                            let est_min = (tot - 1) * rows_expected + 1;
+                                            ctrl.log(format!(
+                                                "📊 [{}] 偵測到最大頁數：{} 頁 → 預估最大總抽數：{} × {} = {} 抽（合理範圍 {}～{} 抽）✦",
+                                                det_label, tot, rows_expected, tot, est_max, est_min, est_max
+                                            ));
+                                        }
+                                    }
+                                }
 
                                 if auto_uid && locked_uid.is_none() {
                                     if let Some(uid_str) = res["detected_uid"].as_str() {
@@ -1425,21 +1579,50 @@ impl CaptureController {
                                 prev_sig = sig;
                                 scanned_pages += 1;
 
+                                let eff_total = page_total.or(known_max_pages);
+                                let is_non_last = match (page_cur, eff_total) {
+                                    (Some(c), Some(t)) if t > 0 => c < t,
+                                    _ => false,
+                                };
+                                if is_non_last && recs.len() < rows_expected {
+                                    pool_missing_pages += 1;
+                                    ctrl.log(format!(
+                                        "⚠️ [{}] 第 {}/{} 頁非最終頁卻僅辨識到 {}/{} 筆（疑似漏格）！",
+                                        det_label,
+                                        page_cur.unwrap_or(scanned_pages),
+                                        eff_total.unwrap_or(0),
+                                        recs.len(),
+                                        rows_expected
+                                    ));
+                                }
+
                                 let mut ordered = recs.clone();
                                 ordered.reverse();
                                 let (added, dup_hits) = on_records(locked_uid.clone(), ordered);
                                 total_added += added;
+
+                                ctrl.update_progress(|p| {
+                                    p.current_page = page_cur.or(Some(scanned_pages));
+                                    p.max_pages = eff_total;
+                                    p.estimated_max_pulls = eff_total.map(|t| t * rows_expected);
+                                    p.estimated_min_pulls = eff_total.map(|t| if t > 0 { (t - 1) * rows_expected + 1 } else { 0 });
+                                    p.scanned_pages = scanned_pages;
+                                    p.last_page_rows = recs.len();
+                                    p.missing_row_pages = pool_missing_pages;
+                                    p.total_added = total_added;
+                                });
+
                                 ctrl.log(format!(
-                                    "[{}] 第 {} 頁：有效 {} 筆（新增 {} 筆／重複 {} 筆／過濾 {} 筆） {}",
-                                    det_label, scanned_pages, recs.len(), added, dup_hits, skipped, page_txt
+                                    "[{}] 第 {} 頁：有效 {}/{} 筆（新增 {} 筆／既有 {} 筆／過濾 {} 筆） {}",
+                                    det_label, scanned_pages, recs.len(), rows_expected, added, dup_hits, skipped, page_txt
                                 ));
 
-                                if stop_on_caught_up && (dup_hits > 0 || added == 0) {
-                                    ctrl.log(format!("✅ 「{}」掃到已存檔的重複紀錄（{} 筆），立即切換下一個卡池✦", det_label, dup_hits));
+                                if effective_stop_caught_up && added == 0 && dup_hits >= recs.len() {
+                                    ctrl.log(format!("✅ 「{}」本頁全數為既有紀錄（{} 筆），立即切換下一個卡池✦", det_label, dup_hits));
                                     break;
                                 }
 
-                                if let (Some(cur), Some(tot)) = (page_cur, page_total) {
+                                if let (Some(cur), Some(tot)) = (page_cur, eff_total) {
                                     if tot > 0 && cur >= tot {
                                         ctrl.log(format!("✅ 「{}」到達最終頁（{}/{}），切換下一個卡池。", det_label, cur, tot));
                                         break;
@@ -1475,172 +1658,235 @@ impl CaptureController {
             let mut no_pool_streak = 0usize;
             let mut scanned_pages = 0usize;
             let mut last_pool_label = String::new();
+            let mut known_max_pages: Option<usize> = None;
+            let mut announced_max = false;
+            let mut missing_row_pages = 0usize;
+            let mut total_added = 0usize;
 
             loop {
                 if ctrl.stop_flag.load(Ordering::SeqCst) {
                     break;
                 }
-                if !watch_only && scanned_pages >= max_pages {
-                    ctrl.log(format!("最大ページ数（{}）に到達したため終了します。", max_pages));
+                let page_cap = if scan_to_end {
+                    known_max_pages.unwrap_or(999).max(max_pages)
+                } else {
+                    max_pages
+                };
+                if !watch_only && scanned_pages >= page_cap {
+                    ctrl.log(format!("最大ページ数（{}）に到達したため終了します。", page_cap));
                     break;
                 }
 
-                match capture_primary_screen() {
-                    Ok(frame) => {
+                match capture_and_scan_with_retry(&roi, &pool_id, auto_pool, known_max_pages) {
+                    Ok((frame, res)) => {
                         let (w, h) = frame.dimensions();
-                        match scan_history_image(&frame, &roi, &pool_id, auto_pool) {
-                            Ok(res) => {
-                                // Strict pool guard when auto_pool is enabled: NEVER dump records into wrong fallback pool!
-                                if auto_pool && res["detected_pool"].as_str().is_none() {
-                                    if watch_only {
-                                        thread::sleep(Duration::from_millis(650));
-                                        continue;
-                                    }
-                                    no_pool_streak += 1;
-                                    ctrl.log(format!(
-                                        "⚠️ 未偵測到左側卡池分頁，本頁不寫入以避免塞錯卡池 ({}/3) — 請確認遊戲在最前景且粉紅框對齊左側分頁。",
-                                        no_pool_streak
-                                    ));
-                                    if no_pool_streak >= 3 {
-                                        ctrl.log("⛔ 連續 3 次無法確認左側卡池，已安全停止（未寫入任何錯誤資料）。");
-                                        break;
-                                    }
-                                    thread::sleep(Duration::from_millis(650));
-                                    continue;
-                                }
-                                no_pool_streak = 0;
-
-                                let recs: Vec<GachaRecord> = serde_json::from_value(res["records"].clone()).unwrap_or_default();
-                                let skipped = res["skipped"].as_u64().unwrap_or(0) as usize;
-                                let page_txt = res["page_text"].as_str().unwrap_or("");
-                                let page_cur = res["page_cur"].as_u64().map(|v| v as usize);
-                                let page_total = res["page_total"].as_u64().map(|v| v as usize);
-                                let eff_pool = res["effective_pool"].as_str().unwrap_or(&pool_id);
-                                let det_pool_lbl = res["detected_pool_label"].as_str().unwrap_or("");
-
-                                if auto_pool && !det_pool_lbl.is_empty() && det_pool_lbl != last_pool_label {
-                                    last_pool_label = det_pool_lbl.to_string();
-                                    ctrl.log(format!("🎯 已確認左側卡池：{}（{}）✦", det_pool_lbl, eff_pool));
-                                }
-
-                                if auto_uid && locked_uid.is_none() {
-                                    if let Some(uid_str) = res["detected_uid"].as_str() {
-                                        if !uid_str.is_empty() {
-                                            let (resolved, snapped) = crate::storage::resolve_similar_existing_uid(uid_str);
-                                            locked_uid = Some(resolved.clone());
-                                            if let Ok(mut g) = ctrl.detected_uid.lock() {
-                                                *g = Some(resolved.clone());
-                                            }
-                                            if snapped {
-                                                ctrl.log(format!("🆔 UID 校正：辨識為 {} → 自動對應既有帳號 {}✦", uid_str, resolved));
-                                            } else {
-                                                ctrl.log(format!("🆔 識別到畫面 UID：{}（本次採集將自動存檔至該帳號）✦", resolved));
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if recs.is_empty() {
-                                    if watch_only {
-                                        thread::sleep(Duration::from_millis(650));
-                                        continue;
-                                    }
-                                    same_streak += 1;
-                                    if same_streak >= 3 {
-                                        ctrl.log("有效抽卡列（含正確時間戳）連續 3 次未檢出，自動停止。請確認遊戲抽卡紀錄視窗在最前景且藍框對齊。");
-                                        break;
-                                    }
-                                    thread::sleep(Duration::from_millis(600));
-                                    continue;
-                                }
-
-                                let sig = format!(
-                                    "pool={}|p={}|{}",
-                                    eff_pool,
-                                    page_cur.map(|v| v.to_string()).unwrap_or_default(),
-                                    recs.iter()
-                                        .map(|r| format!("{}:{}:{}", r.name, r.rank, r.time))
-                                        .collect::<Vec<_>>()
-                                        .join("|")
-                                );
-
-                                if sig == prev_sig {
-                                    if watch_only {
-                                        thread::sleep(Duration::from_millis(550));
-                                        continue;
-                                    }
-                                    same_streak += 1;
-                                    if same_streak >= 3 {
-                                        ctrl.log("3回連続でページが進みませんでした（最終ページ到達、または黄点座標ズレ／管理者権限不足の可能性）。終了します。");
-                                        break;
-                                    }
-                                    ctrl.log(format!("ページ未変化のため再クリック試行中… ({}/3)", same_streak));
-                                    let nx = (roi.next_btn.x * w as f64) as i32;
-                                    let ny = (roi.next_btn.y * h as f64) as i32;
-                                    if !click_left_at(nx, ny, w, h) {
-                                        ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
-                                    }
-                                    thread::sleep(Duration::from_millis(delay_ms));
-                                    continue;
-                                }
-
-                                same_streak = 0;
-                                prev_sig = sig;
-                                scanned_pages += 1;
-
-                                // Reverse page rows so oldest-on-page is pushed first (chronological order)
-                                let mut ordered = recs.clone();
-                                ordered.reverse();
-                                let (added, dup_hits) = on_records(locked_uid.clone(), ordered);
-                                ctrl.log(format!(
-                                    "第 {} 頁完成：有效 {} 筆（新增 {} 筆／重複 {} 筆／過濾雜訊 {} 筆） {}",
-                                    scanned_pages, recs.len(), added, dup_hits, skipped, page_txt
-                                ));
-                                if let Some(warns) = res["warnings"].as_array() {
-                                    for wmsg in warns {
-                                        if let Some(s) = wmsg.as_str() {
-                                            ctrl.log(format!("⚠️ {}", s));
-                                        }
-                                    }
-                                }
-
-                                if stop_on_caught_up && (dup_hits > 0 || added == 0) {
-                                    ctrl.log(format!("✅ 偵測到已存檔的重複紀錄（{} 筆），立即停止掃描✦", dup_hits));
-                                    break;
-                                }
-
-                                if !watch_only {
-                                    if let (Some(cur), Some(tot)) = (page_cur, page_total) {
-                                        if tot > 0 && cur >= tot {
-                                            ctrl.log(format!("最終ページ（{}/{}）に到達しました！完了✦", cur, tot));
-                                            break;
-                                        }
-                                    }
-                                    let nx = (roi.next_btn.x * w as f64) as i32;
-                                    let ny = (roi.next_btn.y * h as f64) as i32;
-                                    if !click_left_at(nx, ny, w, h) {
-                                        ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
-                                    }
-                                    thread::sleep(Duration::from_millis(delay_ms));
-                                } else {
-                                    thread::sleep(Duration::from_millis(550));
-                                }
+                        // Strict pool guard when auto_pool is enabled: NEVER dump records into wrong fallback pool!
+                        if auto_pool && res["detected_pool"].as_str().is_none() {
+                            if watch_only {
+                                thread::sleep(Duration::from_millis(650));
+                                continue;
                             }
-                            Err(e) => {
-                                ctrl.log(format!("OCR エラー: {}", e));
-                                if watch_only {
-                                    thread::sleep(Duration::from_millis(1000));
-                                } else {
-                                    break;
+                            no_pool_streak += 1;
+                            ctrl.log(format!(
+                                "⚠️ 未偵測到左側卡池分頁，本頁不寫入以避免塞錯卡池 ({}/3) — 請確認遊戲在最前景且粉紅框對齊左側分頁。",
+                                no_pool_streak
+                            ));
+                            if no_pool_streak >= 3 {
+                                ctrl.log("⛔ 連續 3 次無法確認左側卡池，已安全停止（未寫入任何錯誤資料）。");
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(650));
+                            continue;
+                        }
+                        no_pool_streak = 0;
+
+                        let recs: Vec<GachaRecord> = serde_json::from_value(res["records"].clone()).unwrap_or_default();
+                        let skipped = res["skipped"].as_u64().unwrap_or(0) as usize;
+                        let page_txt = res["page_text"].as_str().unwrap_or("");
+                        let page_cur = res["page_cur"].as_u64().map(|v| v as usize);
+                        let page_total = res["page_total"].as_u64().map(|v| v as usize);
+                        let eff_pool = res["effective_pool"].as_str().unwrap_or(&pool_id);
+                        let det_pool_lbl = res["detected_pool_label"].as_str().unwrap_or("");
+
+                        if auto_pool && !det_pool_lbl.is_empty() && det_pool_lbl != last_pool_label {
+                            last_pool_label = det_pool_lbl.to_string();
+                            known_max_pages = None;
+                            announced_max = false;
+                            ctrl.log(format!("🎯 已確認左側卡池：{}（{}）✦", det_pool_lbl, eff_pool));
+                        }
+
+                        if let Some(tot) = page_total {
+                            if tot > 0 && tot <= 999 {
+                                let updated = match known_max_pages {
+                                    None => true,
+                                    Some(prev) => tot > prev && tot <= prev + 50,
+                                };
+                                if updated {
+                                    known_max_pages = Some(tot);
+                                }
+                                if !announced_max {
+                                    announced_max = true;
+                                    let est_max = tot * rows_expected;
+                                    let est_min = (tot - 1) * rows_expected + 1;
+                                    ctrl.log(format!(
+                                        "📊 偵測到最大頁數：{} 頁 → 預估最大總抽數：{} × {} = {} 抽（合理範圍 {}～{} 抽）✦",
+                                        tot, rows_expected, tot, est_max, est_min, est_max
+                                    ));
                                 }
                             }
                         }
+
+                        if auto_uid && locked_uid.is_none() {
+                            if let Some(uid_str) = res["detected_uid"].as_str() {
+                                if !uid_str.is_empty() {
+                                    let (resolved, snapped) = crate::storage::resolve_similar_existing_uid(uid_str);
+                                    locked_uid = Some(resolved.clone());
+                                    if let Ok(mut g) = ctrl.detected_uid.lock() {
+                                        *g = Some(resolved.clone());
+                                    }
+                                    if snapped {
+                                        ctrl.log(format!("🆔 UID 校正：辨識為 {} → 自動對應既有帳號 {}✦", uid_str, resolved));
+                                    } else {
+                                        ctrl.log(format!("🆔 識別到畫面 UID：{}（本次採集將自動存檔至該帳號）✦", resolved));
+                                    }
+                                }
+                            }
+                        }
+
+                        if recs.is_empty() {
+                            if watch_only {
+                                thread::sleep(Duration::from_millis(650));
+                                continue;
+                            }
+                            same_streak += 1;
+                            if same_streak >= 3 {
+                                ctrl.log("有效抽卡列（含正確時間戳）連續 3 次未檢出，自動停止。請確認遊戲抽卡紀錄視窗在最前景且藍框對齊。");
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(600));
+                            continue;
+                        }
+
+                        let sig = format!(
+                            "pool={}|p={}|{}",
+                            eff_pool,
+                            page_cur.map(|v| v.to_string()).unwrap_or_default(),
+                            recs.iter()
+                                .map(|r| format!("{}:{}:{}", r.name, r.rank, r.time))
+                                .collect::<Vec<_>>()
+                                .join("|")
+                        );
+
+                        if sig == prev_sig {
+                            if watch_only {
+                                thread::sleep(Duration::from_millis(550));
+                                continue;
+                            }
+                            same_streak += 1;
+                            if same_streak >= 3 {
+                                ctrl.log("3回連続でページが進みませんでした（最終ページ到達、または黄点座標ズレ／管理者権限不足の可能性）。終了します。");
+                                break;
+                            }
+                            ctrl.log(format!("ページ未変化のため再クリック試行中… ({}/3)", same_streak));
+                            let nx = (roi.next_btn.x * w as f64) as i32;
+                            let ny = (roi.next_btn.y * h as f64) as i32;
+                            if !click_left_at(nx, ny, w, h) {
+                                ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
+                            }
+                            thread::sleep(Duration::from_millis(delay_ms));
+                            continue;
+                        }
+
+                        same_streak = 0;
+                        prev_sig = sig;
+                        scanned_pages += 1;
+
+                        let eff_total = page_total.or(known_max_pages);
+                        let is_non_last = match (page_cur, eff_total) {
+                            (Some(c), Some(t)) if t > 0 => c < t,
+                            _ => false,
+                        };
+                        if is_non_last && recs.len() < rows_expected {
+                            missing_row_pages += 1;
+                            ctrl.log(format!(
+                                "⚠️ 第 {}/{} 頁非最終頁卻僅辨識到 {}/{} 筆（疑似漏格，請確認藍框高度）！",
+                                page_cur.unwrap_or(scanned_pages),
+                                eff_total.unwrap_or(0),
+                                recs.len(),
+                                rows_expected
+                            ));
+                        }
+
+                        // Reverse page rows so oldest-on-page is pushed first (chronological order)
+                        let mut ordered = recs.clone();
+                        ordered.reverse();
+                        let (added, dup_hits) = on_records(locked_uid.clone(), ordered);
+                        total_added += added;
+
+                        ctrl.update_progress(|p| {
+                            p.active_pool = Some(eff_pool.to_string());
+                            if !det_pool_lbl.is_empty() {
+                                p.active_pool_label = Some(det_pool_lbl.to_string());
+                            }
+                            p.current_page = page_cur.or(Some(scanned_pages));
+                            p.max_pages = eff_total;
+                            p.estimated_max_pulls = eff_total.map(|t| t * rows_expected);
+                            p.estimated_min_pulls = eff_total.map(|t| if t > 0 { (t - 1) * rows_expected + 1 } else { 0 });
+                            p.scanned_pages = scanned_pages;
+                            p.last_page_rows = recs.len();
+                            p.missing_row_pages = missing_row_pages;
+                            p.total_added = total_added;
+                        });
+
+                        ctrl.log(format!(
+                            "第 {} 頁完成：有效 {}/{} 筆（新增 {} 筆／既有 {} 筆／過濾雜訊 {} 筆） {}",
+                            scanned_pages, recs.len(), rows_expected, added, dup_hits, skipped, page_txt
+                        ));
+                        if let Some(warns) = res["warnings"].as_array() {
+                            for wmsg in warns {
+                                if let Some(s) = wmsg.as_str() {
+                                    ctrl.log(format!("⚠️ {}", s));
+                                }
+                            }
+                        }
+
+                        if effective_stop_caught_up && added == 0 && dup_hits >= recs.len() {
+                            ctrl.log(format!("✅ 本頁全數為既有紀錄（{} 筆），已追上存檔進度，立即停止掃描✦", dup_hits));
+                            break;
+                        }
+
+                        if !watch_only {
+                            if let (Some(cur), Some(tot)) = (page_cur, eff_total) {
+                                if tot > 0 && cur >= tot {
+                                    ctrl.log(format!("最終ページ（{}/{}）に到達しました！完了✦", cur, tot));
+                                    break;
+                                }
+                            }
+                            let nx = (roi.next_btn.x * w as f64) as i32;
+                            let ny = (roi.next_btn.y * h as f64) as i32;
+                            if !click_left_at(nx, ny, w, h) {
+                                ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
+                            }
+                            thread::sleep(Duration::from_millis(delay_ms));
+                        } else {
+                            thread::sleep(Duration::from_millis(550));
+                        }
                     }
                     Err(e) => {
-                        ctrl.log(format!("キャプチャエラー: {}", e));
-                        break;
+                        ctrl.log(format!("OCR／キャプチャエラー: {}", e));
+                        if watch_only {
+                            thread::sleep(Duration::from_millis(1000));
+                        } else {
+                            break;
+                        }
                     }
                 }
+            }
+            if missing_row_pages > 0 {
+                ctrl.log(format!(
+                    "⚠️ 本次採集共有 {} 頁非最終頁不足 {} 筆，建議確認藍框對齊並可再按「⚡ 一次掃到底」補齊。",
+                    missing_row_pages, rows_expected
+                ));
             }
             ctrl.log("採集セッションを終了しました✦");
             ctrl.running.store(false, Ordering::SeqCst);

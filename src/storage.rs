@@ -1,7 +1,7 @@
 use chrono::{Duration, Local, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
@@ -321,35 +321,52 @@ pub fn resolve_similar_existing_uid(detected_uid: &str) -> (String, bool) {
     }
 }
 
+pub type SigCounts = HashMap<(String, String, String), usize>;
+
+pub fn build_sig_counts(profile: &Profile) -> SigCounts {
+    let mut counts: SigCounts = HashMap::new();
+    for r in &profile.records {
+        let t = normalize_record_time(&r.time);
+        if t.is_empty() {
+            continue;
+        }
+        let sig = (r.pool_id.clone(), t, r.name.trim().to_string());
+        *counts.entry(sig).or_insert(0) += 1;
+    }
+    counts
+}
+
 pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Result<usize, String> {
-    merge_records_detailed(profile, incoming).map(|(added, _)| added)
+    merge_records_with_budget(profile, incoming, None).map(|(added, _)| added)
 }
 
 /// Merge incoming records into `profile`, returning `(added_count, existing_duplicate_hits)`.
-/// `existing_duplicate_hits` counts how many incoming rows matched records that were ALREADY
-/// saved in `profile` BEFORE this call (so OCR can stop immediately when catching up).
+/// Uses multiset (frequency) matching instead of a plain HashSet so multiple identical
+/// items pulled in the SAME minute (e.g. two identical ★3 animas in one 10-pull) are NEVER dropped!
 pub fn merge_records_detailed(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Result<(usize, usize), String> {
-    let valid_pools: HashSet<&str> = POOLS.iter().map(|p| p.id).collect();
-    let existing_ids: HashSet<String> = profile
-        .records
-        .iter()
-        .map(|r| r.id.clone())
-        .collect();
-    let existing_sig: HashSet<(String, String, String)> = profile
-        .records
-        .iter()
-        .filter(|r| !r.time.is_empty())
-        .map(|r| {
-            (
-                r.pool_id.clone(),
-                normalize_record_time(&r.time),
-                r.name.trim().to_string(),
-            )
-        })
-        .collect();
+    merge_records_with_budget(profile, incoming, None)
+}
 
-    let mut seen_ids = existing_ids.clone();
-    let mut seen_sig = existing_sig.clone();
+/// Merge incoming records using an optional session-level `existing_budget` snapshot taken
+/// BEFORE an OCR scan started. Records consumed from `existing_budget` are counted as
+/// `existing_duplicate_hits`; any additional occurrences (including same-minute duplicates
+/// across adjacent pages in the same scan session) are preserved without loss.
+pub fn merge_records_with_budget(
+    profile: &mut Profile,
+    incoming: Vec<GachaRecord>,
+    existing_budget: Option<&mut SigCounts>,
+) -> Result<(usize, usize), String> {
+    let valid_pools: HashSet<&str> = POOLS.iter().map(|p| p.id).collect();
+    let mut seen_ids: HashSet<String> = profile.records.iter().map(|r| r.id.clone()).collect();
+    let mut local_budget = if existing_budget.is_none() {
+        build_sig_counts(profile)
+    } else {
+        HashMap::new()
+    };
+    let budget: &mut SigCounts = match existing_budget {
+        Some(b) => b,
+        None => &mut local_budget,
+    };
 
     let mut added = 0usize;
     let mut existing_hits = 0usize;
@@ -374,19 +391,21 @@ pub fn merge_records_detailed(profile: &mut Profile, incoming: Vec<GachaRecord>)
         if rec.id.trim().is_empty() {
             rec.id = format!("r-{}-{:04}", base_ts, idx);
         }
-        let sig = (rec.pool_id.clone(), rec.time.clone(), rec.name.clone());
-        let hit_existing = existing_ids.contains(&rec.id) || (!rec.time.is_empty() && existing_sig.contains(&sig));
-        if hit_existing {
+        if seen_ids.contains(&rec.id) {
             existing_hits += 1;
             continue;
         }
-        if seen_ids.contains(&rec.id) || (!rec.time.is_empty() && seen_sig.contains(&sig)) {
-            continue;
+        if !rec.time.is_empty() {
+            let sig = (rec.pool_id.clone(), rec.time.clone(), rec.name.clone());
+            if let Some(rem) = budget.get_mut(&sig) {
+                if *rem > 0 {
+                    *rem -= 1;
+                    existing_hits += 1;
+                    continue;
+                }
+            }
         }
         seen_ids.insert(rec.id.clone());
-        if !rec.time.is_empty() {
-            seen_sig.insert(sig);
-        }
         profile.records.push(rec);
         added += 1;
     }

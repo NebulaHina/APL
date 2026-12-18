@@ -204,10 +204,13 @@ function renderAll() {
   // History table
   renderHistory();
 
-  // Capture logs
+  // Capture logs & page/pull stats
   if (capture.logs && capture.logs.length) {
     $("ocrLogBox").textContent = capture.logs.join("\n");
     $("ocrLogBox").scrollTop = $("ocrLogBox").scrollHeight;
+  }
+  if (capture.progress && typeof renderOcrPageStats === "function") {
+    renderOcrPageStats(capture.progress);
   }
 }
 
@@ -1251,11 +1254,32 @@ $("btnTestOcr").addEventListener("click", async () => {
         : `有効なガチャ履歴（日時付き）が検出されませんでした。青枠の位置を調整して再試行してください。${skipInfo}`);
     return;
   }
+  if (typeof renderOcrPageStats === "function") {
+    renderOcrPageStats({
+      active_pool: res.effective_pool || $("ocrPoolSelect")?.value,
+      active_pool_label: res.detected_pool_label || null,
+      current_page: res.page_cur,
+      max_pages: res.page_total,
+      rows_per_page: res.rows_per_page || parseInt($("roiRows")?.value || "5", 10),
+      estimated_max_pulls: res.estimated_max_pulls,
+      estimated_min_pulls: res.estimated_min_pulls,
+      last_page_rows: state.lastTestRecords.length,
+      missing_row_pages: res.is_short_non_last_page ? 1 : 0,
+    });
+  }
+  const estLine =
+    res.page_total && res.estimated_max_pulls
+      ? ` <span style="color:#fbbf24;font-weight:700">｜${
+          isZh
+            ? `最大總抽數：${res.rows_per_page || 5}×${res.page_total} = ${res.estimated_max_pulls} 抽（合理 ${res.estimated_min_pulls}～${res.estimated_max_pulls}）`
+            : `最大総回数：${res.rows_per_page || 5}×${res.page_total} = ${res.estimated_max_pulls} 回（範囲 ${res.estimated_min_pulls}～${res.estimated_max_pulls}）`
+        }</span>`
+      : "";
   $("ocrTestResult").innerHTML =
     uidLine +
     poolLine +
     warnLines +
-    `<div style="margin-bottom:8px;color:var(--accent)">${isZh ? "頁碼顯示" : "ページ表示"}: ${escapeHtml(res.page_text || (isZh ? "(未偵測)" : "(未検出)"))}${skipInfo}</div>` +
+    `<div style="margin-bottom:8px;color:var(--accent)">${isZh ? "頁碼顯示" : "ページ表示"}: ${escapeHtml(res.page_text || (isZh ? "(未偵測)" : "(未検出)"))}${estLine}${skipInfo}</div>` +
     state.lastTestRecords
       .map(
         (r) =>
@@ -1283,7 +1307,68 @@ $("btnCommitTest").addEventListener("click", async () => {
   await loadState(targetUid);
 });
 
-async function startCaptureMode(watchOnly, scanAllPools = false) {
+let lastOcrProgress = null;
+
+function renderOcrPageStats(prog) {
+  if (!prog) return;
+  lastOcrProgress = prog;
+  const maxEl = $("ocrStatMaxPages");
+  const pullsEl = $("ocrStatMaxPulls");
+  const intEl = $("ocrStatIntegrity");
+  if (!maxEl || !pullsEl || !intEl) return;
+
+  const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
+  const rowsPerPage = prog.rows_per_page || parseInt($("roiRows")?.value || "5", 10) || 5;
+  const cur = prog.current_page;
+  const tot = prog.max_pages;
+
+  if (tot && tot > 0) {
+    maxEl.textContent = cur ? `${cur} / ${tot}` : `— / ${tot}`;
+    const estMax = prog.estimated_max_pulls || tot * rowsPerPage;
+    const estMin = prog.estimated_min_pulls || (tot - 1) * rowsPerPage + 1;
+    pullsEl.innerHTML = `${estMax}<span style="font-size:11px;font-weight:500;color:var(--muted);margin-left:4px">(${rowsPerPage}×${tot})</span>`;
+
+    const activePoolId = prog.active_pool || $("ocrPoolSelect")?.value;
+    const poolObj = (state.data?.analytics?.pools || []).find((p) => p.id === activePoolId);
+    const saved = poolObj ? poolObj.total || 0 : null;
+
+    if (prog.missing_row_pages > 0) {
+      intEl.style.color = "#f97316";
+      intEl.textContent = isZh
+        ? `⚠️ ${prog.missing_row_pages} 頁不足 ${rowsPerPage} 格`
+        : `⚠️ ${prog.missing_row_pages}頁で${rowsPerPage}件未満`;
+    } else if (saved !== null && saved < estMin) {
+      const diff = estMin - saved;
+      intEl.style.color = "#f87171";
+      intEl.textContent = isZh
+        ? `⚠️ 疑似漏抽（已存 ${saved}／至少 ${estMin}，缺≥${diff}）`
+        : `⚠️ 抜け疑い（保存${saved}／最低${estMin}・不足≥${diff}）`;
+    } else if (saved !== null && saved >= estMin && saved <= estMax) {
+      intEl.style.color = "#34d399";
+      intEl.textContent = isZh ? `✅ 抽數完整（已存 ${saved} 抽）` : `✅ 完全一致（保存 ${saved} 回）`;
+    } else if (saved !== null && saved > estMax) {
+      intEl.style.color = "#fbbf24";
+      intEl.textContent = isZh
+        ? `ℹ️ 已存 ${saved} 抽（大於目前頁數上限 ${estMax}）`
+        : `ℹ️ 保存 ${saved} 回（上限 ${estMax} 超）`;
+    } else {
+      intEl.style.color = "#34d399";
+      intEl.textContent = isZh ? `合理範圍 ${estMin}～${estMax} 抽` : `範囲 ${estMin}～${estMax} 回`;
+    }
+  } else if (cur) {
+    maxEl.textContent = `${cur} / ?`;
+    pullsEl.textContent = "—";
+    intEl.style.color = "var(--muted)";
+    intEl.textContent = isZh ? "未讀到總頁數（請確認紫框）" : "総頁数未検出（紫枠を確認）";
+  } else {
+    maxEl.textContent = "— / —";
+    pullsEl.textContent = "—";
+    intEl.style.color = "var(--muted)";
+    intEl.textContent = isZh ? "尚未偵測頁碼" : "ページ未検出";
+  }
+}
+
+async function startCaptureMode(watchOnly, scanAllPools = false, scanToEnd = false) {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   await api("/api/roi", {
     method: "POST",
@@ -1293,21 +1378,28 @@ async function startCaptureMode(watchOnly, scanAllPools = false) {
       click_delay_sec: parseFloat($("roiDelay").value || "0.9"),
     }),
   });
+  const stopCaughtUp = scanToEnd ? false : $("chkStopCaughtUp").checked;
+  const maxPagesVal = scanToEnd ? 999 : parseInt($("ocrMaxPages").value || "50", 10);
   await api("/api/capture/start", {
     method: "POST",
     body: JSON.stringify({
       uid: state.uid,
       pool_id: $("ocrPoolSelect").value,
-      max_pages: parseInt($("ocrMaxPages").value || "50", 10),
-      stop_on_caught_up: $("chkStopCaughtUp").checked,
+      max_pages: maxPagesVal,
+      stop_on_caught_up: stopCaughtUp,
       watch_only: watchOnly,
       auto_uid: $("chkAutoUid") ? $("chkAutoUid").checked : true,
       auto_pool: $("chkAutoPool") ? $("chkAutoPool").checked : true,
       scan_all_pools: scanAllPools,
+      scan_to_end: scanToEnd || (scanAllPools && !stopCaughtUp),
     }),
   });
   toast(
-    scanAllPools
+    scanToEnd
+      ? isZh
+        ? "⚡ 已啟動「一次掃到底」（將依右下最大頁數一路掃到最後並補齊漏抽）✦"
+        : "⚡ 「最終頁まで一気取得」を開始しました（最大ページまで全走査）✦"
+      : scanAllPools
       ? isZh
         ? "已啟動「全卡池一鍵連掃」（請於 3 秒內切回遊戲抽卡紀錄畫面）✦"
         : "「全ガチャ一括連掃」を開始しました（3秒以内に履歴画面へ）✦"
@@ -1322,12 +1414,15 @@ async function startCaptureMode(watchOnly, scanAllPools = false) {
   startPolling();
 }
 
+if ($("btnStartToEnd")) {
+  $("btnStartToEnd").addEventListener("click", () => startCaptureMode(false, false, true));
+}
 if ($("btnStartAllPools")) {
-  $("btnStartAllPools").addEventListener("click", () => startCaptureMode(false, true));
+  $("btnStartAllPools").addEventListener("click", () => startCaptureMode(false, true, false));
 }
 
-$("btnStartAuto").addEventListener("click", () => startCaptureMode(false));
-$("btnStartWatch").addEventListener("click", () => startCaptureMode(true));
+$("btnStartAuto").addEventListener("click", () => startCaptureMode(false, false, false));
+$("btnStartWatch").addEventListener("click", () => startCaptureMode(true, false, false));
 
 $("btnStopAuto").addEventListener("click", async () => {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
@@ -1341,6 +1436,9 @@ function startPolling() {
     const st = await api("/api/capture/status");
     $("ocrLogBox").textContent = (st.logs || []).join("\n");
     $("ocrLogBox").scrollTop = $("ocrLogBox").scrollHeight;
+    if (st.progress) {
+      renderOcrPageStats(st.progress);
+    }
     if (!st.running) {
       clearInterval(state.pollTimer);
       await loadState(st.detected_uid || state.uid);
@@ -5120,6 +5218,11 @@ Object.assign(I18N.zh, {
   ocr_maxp_lbl: "最大頁數",
   ocr_caughtup: "追上既有紀錄時自動停止（補齊即停／取消勾選則掃描至最後一頁）",
   ocr_autopool: "🎯 自動偵測左側卡池分頁（免手動切換目標卡池）",
+  ocr_stat_maxp: "偵測最大頁數",
+  ocr_stat_maxpulls: "最大總抽數（格×頁）",
+  ocr_stat_integrity: "抽數完整度",
+  ocr_stat_idle: "尚未偵測頁碼",
+  ocr_btn_toend: "⚡ 一次掃到底（全頁）",
   ocr_btn_allpools: "🚀 全卡池一鍵連掃",
   ocr_btn_auto: "▶ 自動翻頁採集",
   ocr_btn_watch: "🖐️ 手動翻頁常時監視",
@@ -5218,6 +5321,11 @@ Object.assign(I18N.ja, {
   ocr_maxp_lbl: "最大ページ",
   ocr_caughtup: "既存記録に追いついたら自動停止（補完完了で終了／OFFで最終頁まで全走査）",
   ocr_autopool: "🎯 左側のガチャタブを自動検出（手動切替不要）",
+  ocr_stat_maxp: "検出最大ページ",
+  ocr_stat_maxpulls: "最大総回数（枠×頁）",
+  ocr_stat_integrity: "取得完全性",
+  ocr_stat_idle: "ページ未検出",
+  ocr_btn_toend: "⚡ 最終頁まで一気取得",
   ocr_btn_allpools: "🚀 全ガチャ一括取得",
   ocr_btn_auto: "▶ 自動めくり取得",
   ocr_btn_watch: "🖐️ 手動めくり常時監視",
@@ -8900,6 +9008,7 @@ applyLang = function (lang) {
   });
   safeRun(() => { if (typeof renderAllEnneadTools === "function") renderAllEnneadTools(); });
   safeRun(() => { if (typeof renderSettingsView === "function" && typeof appSettingsState !== "undefined" && appSettingsState.loaded) renderSettingsView(); });
+  safeRun(() => { if (typeof renderOcrPageStats === "function" && lastOcrProgress) renderOcrPageStats(lastOcrProgress); });
   safeRun(() => { if (typeof updateMarketResetCountdown === "function") updateMarketResetCountdown(); });
 };
 

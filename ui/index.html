@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" data-i18n-title="tt_update" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.12</span>
+          <span id="sidebarVerText">v0.2.13</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -280,7 +280,7 @@
                   </div>
                   <div>
                     <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px" data-i18n="ocr_maxp_lbl">最大頁數</label>
-                    <input id="ocrMaxPages" type="number" min="1" max="500" value="50" class="input" />
+                    <input id="ocrMaxPages" type="number" min="1" max="999" value="50" class="input" />
                   </div>
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cbd5e1;cursor:pointer">
@@ -296,10 +296,25 @@
                   <span data-i18n="ocr_autopool">🎯 自動偵測左側卡池分頁（免手動切換目標卡池）</span>
                 </label>
                 <div id="ocrAdminBanner"></div>
+                <div id="ocrPageStatsCard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 12px;border-radius:10px;background:rgba(99,102,241,0.08);border:1px solid rgba(129,140,248,0.22);font-size:12px">
+                  <div>
+                    <div style="font-size:11px;color:var(--muted)" data-i18n="ocr_stat_maxp">偵測最大頁數</div>
+                    <div id="ocrStatMaxPages" style="font-size:16px;font-weight:800;color:var(--accent);margin-top:2px">— / —</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11px;color:var(--muted)" data-i18n="ocr_stat_maxpulls">最大總抽數（格×頁）</div>
+                    <div id="ocrStatMaxPulls" style="font-size:16px;font-weight:800;color:#fbbf24;margin-top:2px">—</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11px;color:var(--muted)" data-i18n="ocr_stat_integrity">抽數完整度</div>
+                    <div id="ocrStatIntegrity" style="font-size:12.5px;font-weight:700;color:var(--muted);margin-top:4px" data-i18n="ocr_stat_idle">尚未偵測頁碼</div>
+                  </div>
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button id="btnStartAllPools" class="btn btn-primary" style="flex:1;min-width:165px;background:linear-gradient(135deg,#ec4899,#8b5cf6)" data-i18n="ocr_btn_allpools">🚀 全卡池一鍵連掃</button>
-                  <button id="btnStartAuto" class="btn btn-primary" style="flex:1;min-width:130px" data-i18n="ocr_btn_auto">▶ 自動翻頁採集</button>
-                  <button id="btnStartWatch" class="btn btn-gold" style="flex:1;min-width:140px" data-i18n="ocr_btn_watch">🖐️ 手動翻頁常時監視</button>
+                  <button id="btnStartToEnd" class="btn btn-primary" style="flex:1;min-width:155px;background:linear-gradient(135deg,#06b6d4,#6366f1)" data-i18n="ocr_btn_toend">⚡ 一次掃到底（全頁）</button>
+                  <button id="btnStartAllPools" class="btn btn-primary" style="flex:1;min-width:155px;background:linear-gradient(135deg,#ec4899,#8b5cf6)" data-i18n="ocr_btn_allpools">🚀 全卡池一鍵連掃</button>
+                  <button id="btnStartAuto" class="btn btn-primary" style="flex:1;min-width:125px" data-i18n="ocr_btn_auto">▶ 自動翻頁採集</button>
+                  <button id="btnStartWatch" class="btn btn-gold" style="flex:1;min-width:135px" data-i18n="ocr_btn_watch">🖐️ 手動翻頁常時監視</button>
                   <button id="btnStopAuto" class="btn btn-danger" data-i18n="ocr_btn_stop">■ 停止</button>
                 </div>
                 <div id="ocrLogBox" class="log-box" data-i18n="ocr_log_wait">待機中… 請先校準座標後再開始採集。</div>
