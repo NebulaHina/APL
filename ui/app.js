@@ -219,25 +219,42 @@ function resolveGachaItemVisual(rawName) {
   const clean = String(rawName || "")
     .replace(/[（(]?\s*[★☆]\s*[345]\s*[）)]?/g, "")
     .trim();
+  // Strip any leftover banner subtitle suffixes from legacy OCR records
+  const stripBanner = (s) =>
+    s
+      .replace(/(?:花霞を胸に|孤剣は鞘へ|孤劍は鞘へ|焔心を秘めし刀|焰心を秘めし刀|焔心を秘めし|桃花の契り|挑花の契り|星弦の観測|絆心の観測|始源の観測|恒常観測|恒序観測)/g, "")
+      .trim();
+  const stripped = stripBanner(clean);
   const trSafe = (s) => (typeof trData === "function" ? trData(s) : s);
 
-  // 1. Match Characters (built-in + synced)
-  const chars = typeof getGameData === "function" ? (getGameData().characters || []) : [];
+  // 1. Match Characters (built-in + synced Wiki characters)
+  const baseChars = typeof getGameData === "function" ? (getGameData().characters || []) : [];
+  const wikiChars =
+    typeof enneadState !== "undefined" && enneadState.data && Array.isArray(enneadState.data.characters)
+      ? enneadState.data.characters
+      : [];
+  const chars = [...baseChars, ...wikiChars];
   let matchedChar = chars.find(
     (c) =>
       c &&
       (c.name === clean ||
+        c.name === stripped ||
         c.name_zh === clean ||
-        (typeof HERO_NAME_ZH !== "undefined" && HERO_NAME_ZH[c.name] === clean))
+        c.name_zh === stripped ||
+        (typeof HERO_NAME_ZH !== "undefined" && (HERO_NAME_ZH[c.name] === clean || HERO_NAME_ZH[c.name] === stripped)))
   );
-  if (!matchedChar && clean.length >= 2) {
-    // Prefix fallback for older OCR records with banner suffix
+  if (!matchedChar && stripped.length >= 2) {
     matchedChar = chars
-      .filter((c) => c && c.name && c.name.length >= 2 && clean.startsWith(c.name))
+      .filter((c) => c && c.name && c.name.length >= 2 && (stripped.startsWith(c.name) || c.name.startsWith(stripped)))
       .sort((a, b) => b.name.length - a.name.length)[0];
   }
   if (matchedChar) {
-    const src = matchedChar.avatar || `/static/avatars/${matchedChar.id}.png`;
+    const src =
+      matchedChar.avatar ||
+      matchedChar.icon ||
+      matchedChar.portrait ||
+      matchedChar.img ||
+      (matchedChar.id ? `/static/avatars/${matchedChar.id}.png` : "");
     const zhName =
       matchedChar.name_zh ||
       (typeof HERO_NAME_ZH !== "undefined" && HERO_NAME_ZH[matchedChar.name]) ||
@@ -249,21 +266,28 @@ function resolveGachaItemVisual(rawName) {
     };
   }
 
-  // 2. Match Animas (靈子)
+  // 2. Match Animas (靈子 — synced from Wiki)
   const animas =
     typeof enneadState !== "undefined" && enneadState.data && Array.isArray(enneadState.data.animas)
       ? enneadState.data.animas
       : [];
-  let matchedAnima = animas.find((a) => a && (a.name === clean || trSafe(a.name) === clean));
-  if (!matchedAnima && clean.length >= 2) {
+  let matchedAnima = animas.find(
+    (a) =>
+      a &&
+      (a.name === clean ||
+        a.name === stripped ||
+        trSafe(a.name) === clean ||
+        trSafe(a.name) === stripped)
+  );
+  if (!matchedAnima && stripped.length >= 2) {
     matchedAnima = animas
-      .filter((a) => a && a.name && a.name.length >= 2 && clean.startsWith(a.name))
+      .filter((a) => a && a.name && a.name.length >= 2 && (stripped.startsWith(a.name) || a.name.startsWith(stripped)))
       .sort((a, b) => b.name.length - a.name.length)[0];
   }
   if (matchedAnima) {
     return {
       kind: "anima",
-      src: matchedAnima.icon || "",
+      src: matchedAnima.icon || matchedAnima.card || matchedAnima.face_art || matchedAnima.bg_art || matchedAnima.img || "",
       displayName: isZh ? trSafe(matchedAnima.name) : matchedAnima.name,
     };
   }
@@ -271,7 +295,7 @@ function resolveGachaItemVisual(rawName) {
   return {
     kind: "unknown",
     src: "",
-    displayName: isZh ? trSafe(clean || rawName) : clean || rawName,
+    displayName: isZh ? trSafe(stripped || clean || rawName) : stripped || clean || rawName,
   };
 }
 
@@ -5226,7 +5250,7 @@ Object.assign(I18N.zh, {
   ocr_btn_allpools: "🚀 全卡池一鍵連掃",
   ocr_btn_auto: "▶ 自動翻頁採集",
   ocr_btn_watch: "🖐️ 手動翻頁常時監視",
-  ocr_btn_stop: "■ 停止",
+  ocr_btn_stop: "■ 停止 (F8)",
   ocr_log_wait: "待機中… 請先校準座標後再開始採集。",
   ocr_preview_title: "測試 OCR 辨識結果預覽",
   ocr_commit: "＋ 儲存此辨識結果",
@@ -5329,7 +5353,7 @@ Object.assign(I18N.ja, {
   ocr_btn_allpools: "🚀 全ガチャ一括取得",
   ocr_btn_auto: "▶ 自動めくり取得",
   ocr_btn_watch: "🖐️ 手動めくり常時監視",
-  ocr_btn_stop: "■ 停止",
+  ocr_btn_stop: "■ 停止 (F8)",
   ocr_log_wait: "待機中… 座標を校準してから開始してください。",
   ocr_preview_title: "テスト OCR 結果プレビュー",
   ocr_commit: "＋ この結果を保存",
@@ -6037,6 +6061,7 @@ async function loadEnneadData() {
     const d = await api("/api/wiki/ennead");
     if (d && typeof d === "object") {
       enneadState.data = {
+        characters: d.characters || [],
         animas: d.animas || [],
         factors: d.factors || [],
         factor_types: d.factor_types || [],

@@ -26,8 +26,8 @@ use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVAT
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_F8,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN, SW_SHOWNORMAL,
@@ -338,18 +338,71 @@ pub fn preprocess_small_digits(crop: &RgbaImage, target_h: u32, pad: u32) -> Rgb
     out
 }
 
-/// Parse page numbers such as "1/20", "16 / 19", or space-separated "16 19" after normalizing OCR lookalikes.
+/// Gently thicken dark ink strokes (3x3 min-filter) so ultra-thin single digits like "1"
+/// and faint "/" separators become bold enough for WinRT OCR's line detector.
+fn bolden_dark_ink(img: &RgbaImage) -> RgbaImage {
+    let (w, h) = img.dimensions();
+    if w < 3 || h < 3 {
+        return img.clone();
+    }
+    let mut out = img.clone();
+    for y in 1..(h - 1) {
+        for x in 1..(w - 1) {
+            let mut min_v = 255u8;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    let v = img.get_pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32)[0];
+                    if v < min_v {
+                        min_v = v;
+                    }
+                }
+            }
+            // Blend 70% dilated + 30% original to thicken without merging adjacent digits
+            let orig = img.get_pixel(x, y)[0] as f64;
+            let blended = (min_v as f64 * 0.72 + orig * 0.28).round().clamp(0.0, 255.0) as u8;
+            out.put_pixel(x, y, image::Rgba([blended, blended, blended, 255]));
+        }
+    }
+    out
+}
+
+/// Parse page numbers such as "1/20", "16 / 19", "1|20", or space-separated "16 19" after normalizing OCR lookalikes.
 pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
-    let cleaned: String = raw
+    // First convert fullwidth digits/slashes while preserving `|`/`l`/`I` between digits as `/`
+    let pre: String = raw
         .chars()
         .map(|c| match c {
             '０'..='９' => char::from_u32(c as u32 - '０' as u32 + '0' as u32).unwrap_or(c),
-            '／' | '\\' | '⁄' => '/',
-            'I' | 'l' | '|' | '!' => '1',
+            '／' | '\\' | '⁄' | '÷' => '/',
             'O' | 'o' | 'D' | 'Q' => '0',
             'S' | 's' => '5',
             'Z' | 'z' => '2',
             'B' => '8',
+            _ => c,
+        })
+        .collect();
+
+    // Handle `1|20`, `2l20`, `3I20`, `1-20` where `/` was misread as vertical bar or I/l between digits
+    let sep_re = Regex::new(r"([0-9Il|!]{1,3})\s*[/|\\\-:：]\s*(\d{1,3})").unwrap();
+    if let Some(cap) = sep_re.captures(&pre) {
+        let left_clean: String = cap[1]
+            .chars()
+            .map(|c| match c {
+                'I' | 'l' | '|' | '!' => '1',
+                _ => c,
+            })
+            .collect();
+        if let (Ok(cur), Ok(tot)) = (left_clean.parse::<usize>(), cap[2].parse::<usize>()) {
+            if cur >= 1 && tot >= 1 && tot <= 999 && cur <= tot + 2 {
+                return (Some(cur), Some(tot), format!("{}/{}", cur, tot));
+            }
+        }
+    }
+
+    let cleaned: String = pre
+        .chars()
+        .map(|c| match c {
+            'I' | 'l' | '|' | '!' => '1',
             _ => c,
         })
         .collect();
@@ -363,7 +416,7 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
         }
     }
 
-    // Fallback when thin `/` is dropped by OCR (e.g. "16 19")
+    // Fallback when thin `/` is dropped by OCR (e.g. "1 20" or "16 19")
     let pair_re = Regex::new(r"(\d{1,3})\s+(\d{1,3})").unwrap();
     if let Some(cap) = pair_re.captures(&cleaned) {
         if let (Ok(cur), Ok(tot)) = (cap[1].parse::<usize>(), cap[2].parse::<usize>()) {
@@ -373,7 +426,81 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
         }
     }
 
+    // Partial fallback: `/20` when single-digit current page was dropped, still recover total pages!
+    let tot_only_re = Regex::new(r"/\s*(\d{1,3})").unwrap();
+    if let Some(cap) = tot_only_re.captures(&cleaned) {
+        if let Ok(tot) = cap[1].parse::<usize>() {
+            if tot >= 1 && tot <= 999 {
+                return (None, Some(tot), format!("?/{}", tot));
+            }
+        }
+    }
+
     (None, None, raw.trim().to_string())
+}
+
+/// Multi-pass page-number OCR tuned so thin single-digit pages ("1/20".."9/20") are detected reliably.
+fn scan_page_number_robust(pcrop_raw: &RgbaImage) -> (Option<usize>, Option<usize>, String) {
+    let mut best_cur: Option<usize> = None;
+    let mut best_tot: Option<usize> = None;
+    let mut best_txt = String::new();
+
+    // Pass 1: Crisp 130px high-contrast + generous white padding (en-US digits)
+    let p1 = preprocess_small_digits(pcrop_raw, 130, 36);
+    let r1 = winrt_ocr_digits_rgba(&p1).unwrap_or_default();
+    let (c1, t1, txt1) = parse_page_numbers(&r1);
+    if c1.is_some() && t1.is_some() {
+        return (c1, t1, txt1);
+    }
+    if t1.is_some() {
+        best_cur = c1;
+        best_tot = t1;
+        best_txt = txt1;
+    } else if !txt1.is_empty() {
+        best_txt = txt1;
+    }
+
+    // Pass 2: Boldened strokes at 150px + 42px padding (fixes thin "1" & faint "/" on pages 1-9)
+    let p2 = bolden_dark_ink(&preprocess_small_digits(pcrop_raw, 150, 42));
+    let r2 = winrt_ocr_digits_rgba(&p2).unwrap_or_default();
+    let (c2, t2, txt2) = parse_page_numbers(&r2);
+    if c2.is_some() && t2.is_some() {
+        return (c2, t2, txt2);
+    }
+    if t2.is_some() && best_tot.is_none() {
+        best_cur = c2;
+        best_tot = t2;
+        best_txt = txt2;
+    }
+
+    // Pass 3: Japanese WinRT engine on the boldened image (often more sensitive to short 3-4 char tokens like "1/20")
+    let r3 = winrt_ocr_rgba_langs(&p2, &["ja", "en-US"]).unwrap_or_default();
+    let (c3, t3, txt3) = parse_page_numbers(&r3);
+    if c3.is_some() && t3.is_some() {
+        return (c3, t3, txt3);
+    }
+    if t3.is_some() && best_tot.is_none() {
+        best_cur = c3;
+        best_tot = t3;
+        best_txt = txt3;
+    }
+
+    // Pass 4: Tall 180px non-boldened fallback
+    let p4 = preprocess_small_digits(pcrop_raw, 180, 44);
+    let r4 = winrt_ocr_digits_rgba(&p4).unwrap_or_default();
+    let (c4, t4, txt4) = parse_page_numbers(&r4);
+    if c4.is_some() && t4.is_some() {
+        return (c4, t4, txt4);
+    }
+    if t4.is_some() && best_tot.is_none() {
+        best_cur = c4;
+        best_tot = t4;
+        best_txt = txt4;
+    } else if best_txt.is_empty() && !txt4.is_empty() {
+        best_txt = txt4;
+    }
+
+    (best_cur, best_tot, best_txt)
 }
 
 /// Detect the currently selected gacha pool from the left sidebar tabs in the history modal.
@@ -867,6 +994,7 @@ pub fn parse_ocr_row(
         "焰心を秘めし",
         "孤剣は鞘へ",
         "孤劍は鞘へ",
+        "花霞を胸に",
         "恒常星結",
         "イベント星結",
         "旅立ち星結",
@@ -1013,28 +1141,13 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str, auto_
         }
     }
 
-    // Page number OCR: 4x upscale + contrast stretch + white padding + en-US digit OCR (prevents JP kanji hallucinations on small "/20")
+    // Multi-pass page number OCR (tuned so thin single-digit pages like "1/20".."9/20" are read reliably)
     let px1 = (roi.page_box.x * w).clamp(0.0, w - 1.0) as u32;
     let py1 = (roi.page_box.y * h).clamp(0.0, h - 1.0) as u32;
     let pw = (roi.page_box.w * w).clamp(1.0, w - px1 as f64) as u32;
     let ph = (roi.page_box.h * h).clamp(1.0, h - py1 as f64) as u32;
     let pcrop_raw = dyn_img.crop_imm(px1, py1, pw, ph).to_rgba8();
-    let pcrop_prep = preprocess_small_digits(&pcrop_raw, 110, 20);
-    let page_raw = winrt_ocr_digits_rgba(&pcrop_prep).unwrap_or_default();
-    let (mut page_cur, mut page_total, mut page_text) = parse_page_numbers(&page_raw);
-    if page_cur.is_none() || page_total.is_none() {
-        // Fallback: try taller 160px pass if font was extra tiny
-        let pcrop_tall = preprocess_small_digits(&pcrop_raw, 160, 24);
-        let page_raw2 = winrt_ocr_digits_rgba(&pcrop_tall).unwrap_or_default();
-        let (c2, t2, txt2) = parse_page_numbers(&page_raw2);
-        if c2.is_some() && t2.is_some() {
-            page_cur = c2;
-            page_total = t2;
-            page_text = txt2;
-        } else if page_text.is_empty() && !txt2.is_empty() {
-            page_text = txt2;
-        }
-    }
+    let (page_cur, page_total, page_text) = scan_page_number_robust(&pcrop_raw);
 
     let (detected_uid, uid_text) = scan_uid_from_image(img, roi);
     let rows_per_page = roi.rows_per_page.max(1);
@@ -1209,6 +1322,24 @@ fn click_left_at(x: i32, y: i32, screen_w: u32, screen_h: u32) -> bool {
         let sent_up = SendInput(&up_in, std::mem::size_of::<INPUT>() as i32);
         sent_down > 0 && sent_up > 0
     }
+}
+
+/// Sleep up to `total_ms` in 40ms chunks, waking up immediately if `stop_flag` is set (e.g. F8 hotkey).
+fn interruptible_sleep(stop_flag: &AtomicBool, total_ms: u64) {
+    let mut rem = total_ms;
+    while rem > 0 {
+        if stop_flag.load(Ordering::SeqCst) {
+            return;
+        }
+        let step = rem.min(40);
+        thread::sleep(Duration::from_millis(step));
+        rem -= step;
+    }
+}
+
+/// Check if the global F8 key is currently pressed (works even when the game is fullscreen foreground).
+fn is_f8_pressed() -> bool {
+    unsafe { (GetAsyncKeyState(VK_F8.0 as i32) as u16 & 0x8000) != 0 }
 }
 
 /// Capture and OCR the current history page, retrying up to 2 times if a non-final page
@@ -1398,7 +1529,25 @@ impl CaptureController {
             ));
         }
 
+        // Spawn lightweight global F8 emergency-stop watcher (auto-exits when capture ends)
+        let f8_ctrl = ctrl.clone();
         thread::spawn(move || {
+            // Wait briefly in case F8 was already held when starting
+            while is_f8_pressed() && f8_ctrl.running.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(40));
+            }
+            while f8_ctrl.running.load(Ordering::SeqCst) && !f8_ctrl.stop_flag.load(Ordering::SeqCst) {
+                if is_f8_pressed() {
+                    f8_ctrl.stop_flag.store(true, Ordering::SeqCst);
+                    f8_ctrl.log("🛑 偵測到 F8 快捷鍵，立即停止 OCR 採集！✦");
+                    break;
+                }
+                thread::sleep(Duration::from_millis(40));
+            }
+        });
+
+        thread::spawn(move || {
+            ctrl.log("⌨️ 提示：採集過程中隨時按鍵盤「F8」可立即停止（遊戲全螢幕也有效）✦");
             if !watch_only {
                 for s in (1..=3).rev() {
                     if ctrl.stop_flag.load(Ordering::SeqCst) {
@@ -1406,7 +1555,7 @@ impl CaptureController {
                         return;
                     }
                     ctrl.log(format!("開始まで {} 秒…", s));
-                    thread::sleep(Duration::from_secs(1));
+                    interruptible_sleep(&ctrl.stop_flag, 1000);
                 }
             }
 
@@ -1437,7 +1586,7 @@ impl CaptureController {
                         ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請點擊「🛡️ 以管理員身分重啟」後再使用全卡池連掃。");
                         break;
                     }
-                    thread::sleep(Duration::from_millis(900));
+                    interruptible_sleep(&ctrl.stop_flag, 900);
 
                     if ctrl.stop_flag.load(Ordering::SeqCst) {
                         break;
@@ -1571,7 +1720,7 @@ impl CaptureController {
                                     let nx = (roi.next_btn.x * w as f64) as i32;
                                     let ny = (roi.next_btn.y * h as f64) as i32;
                                     let _ = click_left_at(nx, ny, w, h);
-                                    thread::sleep(Duration::from_millis(delay_ms));
+                                    interruptible_sleep(&ctrl.stop_flag, delay_ms);
                                     continue;
                                 }
 
@@ -1635,7 +1784,7 @@ impl CaptureController {
                                     ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！");
                                     break;
                                 }
-                                thread::sleep(Duration::from_millis(delay_ms));
+                                interruptible_sleep(&ctrl.stop_flag, delay_ms);
                             }
                             Err(e) => {
                                 ctrl.log(format!("OCR エラー: {}", e));
@@ -1793,7 +1942,7 @@ impl CaptureController {
                             if !click_left_at(nx, ny, w, h) {
                                 ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
                             }
-                            thread::sleep(Duration::from_millis(delay_ms));
+                            interruptible_sleep(&ctrl.stop_flag, delay_ms);
                             continue;
                         }
 
@@ -1867,7 +2016,7 @@ impl CaptureController {
                             if !click_left_at(nx, ny, w, h) {
                                 ctrl.log("⚠️ 自動點擊被 Windows 權限攔截！請右鍵「以系統管理員身分執行」AzurPromilia Lab.exe。");
                             }
-                            thread::sleep(Duration::from_millis(delay_ms));
+                            interruptible_sleep(&ctrl.stop_flag, delay_ms);
                         } else {
                             thread::sleep(Duration::from_millis(550));
                         }
