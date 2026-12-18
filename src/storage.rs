@@ -67,6 +67,8 @@ pub struct GachaRecord {
     pub time: String,
     #[serde(default = "default_source")]
     pub source: String,
+    #[serde(default)]
+    pub banner_name: String,
 }
 
 fn default_source() -> String {
@@ -377,6 +379,7 @@ pub fn merge_records_with_budget(
         }
         rec.name = rec.name.trim().to_string();
         rec.time = normalize_record_time(&rec.time);
+        rec.banner_name = rec.banner_name.trim().to_string();
 
         // Reject OCR rows without valid timestamp or empty name
         if rec.source.contains("ocr") && (rec.time.is_empty() || rec.name.is_empty()) {
@@ -401,6 +404,17 @@ pub fn merge_records_with_budget(
                 if *rem > 0 {
                     *rem -= 1;
                     existing_hits += 1;
+                    // Backfill banner_name on existing record if it was missing
+                    if !rec.banner_name.is_empty() {
+                        if let Some(ex) = profile.records.iter_mut().find(|r| {
+                            r.pool_id == rec.pool_id
+                                && normalize_record_time(&r.time) == rec.time
+                                && r.name.trim() == rec.name
+                                && r.banner_name.trim().is_empty()
+                        }) {
+                            ex.banner_name = rec.banner_name.clone();
+                        }
+                    }
                     continue;
                 }
             }
@@ -458,6 +472,7 @@ pub fn generate_demo_profile() -> Profile {
                 is_up,
                 time: t.format("%Y-%m-%d %H:%M:%S").to_string(),
                 source: "demo".to_string(),
+                banner_name: String::new(),
             });
             seq += 1;
         }
@@ -575,7 +590,21 @@ pub fn compute_analytics(profile: &Profile) -> Value {
         ("C", "天井の守護者（次回に期待）")
     };
 
-    let recent: Vec<&GachaRecord> = sorted_records.iter().rev().take(500).collect();
+    let mut banner_map: HashMap<String, (usize, String)> = HashMap::new();
+    for r in &sorted_records {
+        let bn = r.banner_name.trim();
+        if !bn.is_empty() {
+            let entry = banner_map.entry(bn.to_string()).or_insert((0, r.pool_id.clone()));
+            entry.0 += 1;
+        }
+    }
+    let mut banner_stats: Vec<Value> = banner_map
+        .into_iter()
+        .map(|(name, (count, pool_id))| json!({ "name": name, "count": count, "pool_id": pool_id }))
+        .collect();
+    banner_stats.sort_by(|a, b| b["count"].as_u64().cmp(&a["count"].as_u64()));
+
+    let recent: Vec<&GachaRecord> = sorted_records.iter().rev().take(3000).collect();
 
     json!({
         "uid": profile.uid,
@@ -594,6 +623,7 @@ pub fn compute_analytics(profile: &Profile) -> Value {
             "luck_label": luck_label,
         },
         "pools": pools_out,
+        "banner_stats": banner_stats,
         "recent_records": recent,
     })
 }
@@ -606,6 +636,7 @@ pub fn export_uigf(profile: &Profile) -> Value {
             json!({
                 "id": r.id,
                 "gacha_type": r.pool_id,
+                "banner_name": r.banner_name,
                 "name": r.name,
                 "rank_type": r.rank.to_string(),
                 "time": r.time,
@@ -657,6 +688,7 @@ pub fn parse_import_json(payload: &Value) -> Result<(Option<String>, Vec<GachaRe
                         is_up: item.get("is_up").and_then(|v| v.as_bool()).unwrap_or(false),
                         time: item.get("time").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                         source: "import".to_string(),
+                        banner_name: item.get("banner_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     });
                 }
             }

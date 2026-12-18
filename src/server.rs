@@ -321,6 +321,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                             is_up: body["is_up"].as_bool().unwrap_or(false),
                             time: body["time"].as_str().unwrap_or("").to_string(),
                             source: "manual".to_string(),
+                            banner_name: body["banner_name"].as_str().unwrap_or("").to_string(),
                         };
                         let mut prof = load_profile(Some(&uid));
                         match merge_records(&mut prof, vec![rec]) {

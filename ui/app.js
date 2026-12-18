@@ -193,6 +193,25 @@ function renderAll() {
   const poolOpts = pools.map((p) => `<option value="${p.id}">${escapeHtml(isZh ? p.name_zh : p.name_jp)}</option>`).join("");
   $("filterPool").innerHTML = `<option value="all">${isZh ? "全部卡池" : "すべてのガチャ"}</option>${poolOpts}`;
   $("filterPool").value = prevFilterPool;
+  if ($("filterBanner")) {
+    const prevBanner = $("filterBanner").value || "all";
+    const bStats = Array.isArray(analytics.banner_stats) ? analytics.banner_stats : [];
+    const totalUnclassified = (analytics.recent_records || []).filter((r) => !r.banner_name).length;
+    const bannerOpts = bStats
+      .map((b) => `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${b.count})</option>`)
+      .join("");
+    const unclsOpt =
+      totalUnclassified > 0
+        ? `<option value="__none__">${isZh ? `未分類／舊紀錄 (${totalUnclassified})` : `未分類・旧記録 (${totalUnclassified})`}</option>`
+        : "";
+    $("filterBanner").innerHTML =
+      `<option value="all">${isZh ? "全部具體卡池" : "すべてのガチャ名"}</option>${bannerOpts}${unclsOpt}`;
+    if ([...$("filterBanner").options].some((o) => o.value === prevBanner)) {
+      $("filterBanner").value = prevBanner;
+    } else {
+      $("filterBanner").value = "all";
+    }
+  }
   $("ocrPoolSelect").innerHTML = poolOpts;
   $("ocrPoolSelect").value = prevOcrPool;
 
@@ -314,6 +333,7 @@ function renderHistory() {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   const poolMap = Object.fromEntries(state.data.pools.map((p) => [p.id, isZh ? p.name_zh : p.name_jp]));
   const fp = $("filterPool").value;
+  const fb = $("filterBanner") ? $("filterBanner").value : "all";
   const fr = $("filterRank").value;
   const fs = $("filterSort") ? $("filterSort").value : "time_desc";
   const q = $("filterSearch").value.trim().toLowerCase();
@@ -322,9 +342,14 @@ function renderHistory() {
     .map((r, idx) => ({ r, idx, vis: resolveGachaItemVisual(r.name) }))
     .filter(({ r, vis }) => {
       if (fp !== "all" && r.pool_id !== fp) return false;
+      if (fb === "__none__") {
+        if (r.banner_name && r.banner_name.trim()) return false;
+      } else if (fb !== "all" && (r.banner_name || "").trim() !== fb) {
+        return false;
+      }
       if (fr !== "all" && String(r.rank) !== fr) return false;
       if (q) {
-        const hay = `${r.name} ${vis.displayName}`.toLowerCase();
+        const hay = `${r.name} ${vis.displayName} ${r.banner_name || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -355,6 +380,11 @@ function renderHistory() {
           ({ r, vis }) => `
         <tr>
           <td>${escapeHtml(poolMap[r.pool_id] || r.pool_id)}</td>
+          <td>${
+            r.banner_name
+              ? `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;background:rgba(129,140,248,0.14);border:1px solid rgba(129,140,248,0.3);color:#c7d2fe;white-space:nowrap">${escapeHtml(r.banner_name)}</span>`
+              : `<span style="color:var(--muted);opacity:0.6">—</span>`
+          }</td>
           <td><span class="rank-pill rank-${r.rank}">★${r.rank}</span></td>
           <td style="font-weight:${r.rank === 5 ? 700 : 500};color:${r.rank === 5 ? "var(--gold)" : r.rank === 4 ? "var(--purple)" : "var(--text)"}">
             <div class="hist-name-cell">
@@ -371,7 +401,7 @@ function renderHistory() {
         </tr>`
         )
         .join("")
-    : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">${isZh ? "目前沒有符合條件的紀錄" : "該当する履歴がありません"}</td></tr>`;
+    : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">${isZh ? "目前沒有符合條件的紀錄" : "該当する履歴がありません"}</td></tr>`;
 }
 
 window.deleteGachaRecord = async function (recId) {
@@ -991,6 +1021,7 @@ $("btnNewProfile").addEventListener("click", async () => {
 });
 
 $("filterPool").addEventListener("change", renderHistory);
+if ($("filterBanner")) $("filterBanner").addEventListener("change", renderHistory);
 $("filterRank").addEventListener("change", renderHistory);
 if ($("filterSort")) $("filterSort").addEventListener("change", renderHistory);
 $("filterSearch").addEventListener("input", renderHistory);
@@ -1307,7 +1338,7 @@ $("btnTestOcr").addEventListener("click", async () => {
     state.lastTestRecords
       .map(
         (r) =>
-          `<div style="margin-bottom:4px"><span class="rank-pill rank-${r.rank}">★${r.rank}</span> <strong>${escapeHtml(r.name)}</strong> <span style="color:var(--muted)">${escapeHtml(r.time)}</span></div>`
+          `<div style="margin-bottom:4px"><span class="rank-pill rank-${r.rank}">★${r.rank}</span> <strong>${escapeHtml(r.name)}</strong>${r.banner_name ? ` <span style="padding:1px 6px;border-radius:6px;font-size:11px;background:rgba(129,140,248,0.16);color:#c7d2fe">${escapeHtml(r.banner_name)}</span>` : ""} <span style="color:var(--muted)">${escapeHtml(r.time)}</span></div>`
       )
       .join("");
 });
@@ -5188,6 +5219,7 @@ Object.assign(I18N.zh, {
   empty_btn_imp: "📥 匯入 JSON 檔案",
   empty_btn_demo: "✨ 載入範例資料預覽",
   hist_all_pools: "全部卡池",
+  hist_all_banners: "全部具體卡池",
   hist_all_ranks: "全部稀有度",
   hist_r5: "僅 ★5",
   hist_r4: "僅 ★4",
@@ -5218,6 +5250,7 @@ Object.assign(I18N.zh, {
   hist_search_ph: "搜尋角色／星靈名稱…",
   hist_manual_add: "＋ 手動新增 1 筆",
   th_pool: "觀測卡池",
+  th_banner: "具體卡池",
   th_rank: "星級",
   th_name: "名稱",
   th_time: "時間",
@@ -5291,6 +5324,7 @@ Object.assign(I18N.ja, {
   empty_btn_imp: "📥 JSON を読み込む",
   empty_btn_demo: "✨ 見本データで表示を確認",
   hist_all_pools: "すべてのガチャ",
+  hist_all_banners: "すべてのガチャ名",
   hist_all_ranks: "全レアリティ",
   hist_r5: "★5 のみ",
   hist_r4: "★4 のみ",
@@ -5321,6 +5355,7 @@ Object.assign(I18N.ja, {
   hist_search_ph: "名前で検索…",
   hist_manual_add: "＋ 1件手動追加",
   th_pool: "ガチャ種別",
+  th_banner: "ガチャ名",
   th_rank: "レア",
   th_name: "名前",
   th_time: "日時",

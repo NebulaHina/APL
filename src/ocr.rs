@@ -894,6 +894,76 @@ fn match_catalog_item(cleaned: &str, catalog: &[CatalogItem]) -> Option<(String,
     None
 }
 
+/// Normalize OCR text from Column 3 (ガチャ名 / Gacha Name) while preserving any future new banner names.
+pub fn normalize_banner_name(raw: &str) -> String {
+    let comp = compact_cjk_spaces(raw)
+        .trim()
+        .trim_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '|' | '-' | ':' | '/' | '.' | '・' | '·' | '[' | ']')
+        })
+        .to_string();
+    if comp.is_empty() || comp.contains("ガチャ名") {
+        return String::new();
+    }
+    if comp.contains("桃花") || comp.contains("挑花") || comp.contains("兆花") {
+        return "桃花の契り".to_string();
+    }
+    if comp.contains("焔心") || comp.contains("焰心") || comp.contains("秘めし刀") {
+        return "焔心を秘めし刀".to_string();
+    }
+    if comp.contains("孤剣") || comp.contains("孤劍") || comp.contains("鞘へ") {
+        return "孤剣は鞘へ".to_string();
+    }
+    if comp.contains("花霞") {
+        return "花霞を胸に".to_string();
+    }
+    if comp.contains("始源") {
+        return "始源の観測".to_string();
+    }
+    if comp.contains("恒序") {
+        return "恒序観測".to_string();
+    }
+    if comp.contains("恒常") {
+        return "恒常観測".to_string();
+    }
+    if comp.contains("星弦") {
+        return "星弦の観測".to_string();
+    }
+    if comp.contains("絆心") || comp.contains("绊心") {
+        return "絆心の観測".to_string();
+    }
+    // Reject obvious timestamps or non-banner noise
+    if comp.chars().filter(|c| c.is_ascii_digit()).count() >= 4 || comp.chars().count() > 22 {
+        return String::new();
+    }
+    comp
+}
+
+/// Extract a known banner name if present inside a full-row OCR string (fallback when column 3 crop is empty).
+fn detect_known_banner_in_row(compact: &str) -> String {
+    for (needle, canonical) in [
+        ("桃花の契り", "桃花の契り"),
+        ("挑花の契り", "桃花の契り"),
+        ("兆花の契り", "桃花の契り"),
+        ("焔心を秘めし刀", "焔心を秘めし刀"),
+        ("焰心を秘めし刀", "焔心を秘めし刀"),
+        ("焔心を秘めし", "焔心を秘めし刀"),
+        ("孤剣は鞘へ", "孤剣は鞘へ"),
+        ("孤劍は鞘へ", "孤剣は鞘へ"),
+        ("花霞を胸に", "花霞を胸に"),
+        ("始源の観測", "始源の観測"),
+        ("恒序観測", "恒序観測"),
+        ("恒常観測", "恒常観測"),
+        ("星弦の観測", "星弦の観測"),
+        ("絆心の観測", "絆心の観測"),
+    ] {
+        if compact.contains(needle) {
+            return canonical.to_string();
+        }
+    }
+    String::new()
+}
+
 /// Parse a single OCR text line + HSV fallback rank into a verified `GachaRecord`.
 /// Returns `Err(reason)` if the row is UI noise, header, misaligned multi-row, or lacks a valid timestamp.
 pub fn parse_ocr_row(
@@ -1047,6 +1117,8 @@ pub fn parse_ocr_row(
             || compact.contains("星具")
             || compact.contains("契り")
             || compact.contains("秘めし")
+            || compact.contains("鞘へ")
+            || compact.contains("花霞")
             || compact.contains("観測")
             || compact.contains("星結");
 
@@ -1056,6 +1128,8 @@ pub fn parse_ocr_row(
         (cleaned_name, explicit_rank.unwrap_or(hsv_rank).clamp(3, 5))
     };
 
+    let row_banner = detect_known_banner_in_row(&compact);
+
     Ok(GachaRecord {
         id: String::new(),
         pool_id: pool_id.to_string(),
@@ -1064,6 +1138,7 @@ pub fn parse_ocr_row(
         is_up: false,
         time: ts,
         source: "winrt-ocr".to_string(),
+        banner_name: row_banner,
     })
 }
 
@@ -1100,23 +1175,85 @@ pub fn scan_history_image(img: &RgbaImage, roi: &RoiConfig, pool_id: &str, auto_
         let rh = if i == rows_n - 1 { ch.saturating_sub(ry).max(1) } else { row_h };
         let row_crop = list_crop.crop_imm(0, ry, cw, rh).to_rgba8();
         let hsv_rank = classify_row_rank_hsv(&row_crop);
+        let row_dyn = DynamicImage::ImageRgba8(row_crop.clone());
 
-        // Upscale 1.85x for crisp Japanese kanji/kana OCR
+        // Column 3 (ガチャ名 / Gacha Name): x ~ 0.485..0.725 inside the 4-column history table
+        let c3_x = ((cw as f64) * 0.485).round().clamp(0.0, (cw.saturating_sub(1)) as f64) as u32;
+        let c3_w = ((cw as f64) * 0.240).round().clamp(1.0, (cw.saturating_sub(c3_x)) as f64) as u32;
+        let col3_crop = row_dyn.crop_imm(c3_x, 0, c3_w, rh).to_rgba8();
+        let col3_up = DynamicImage::ImageRgba8(col3_crop)
+            .resize_exact((c3_w as f64 * 2.0) as u32, (rh as f64 * 2.0) as u32, FilterType::CatmullRom)
+            .to_rgba8();
+        let col3_raw = winrt_ocr_rgba(&col3_up).unwrap_or_default();
+        let col3_banner = normalize_banner_name(&col3_raw);
+
+        // Primary pass: full-row 1.85x OCR
         let up = DynamicImage::ImageRgba8(row_crop)
             .resize_exact((cw as f64 * 1.85) as u32, (rh as f64 * 1.85) as u32, FilterType::CatmullRom)
             .to_rgba8();
         let text = winrt_ocr_rgba(&up)?.trim().to_string();
-        if text.is_empty() {
-            continue;
+
+        let mut parsed = if !text.is_empty() {
+            parse_ocr_row(&text, hsv_rank, effective_pool, &catalog)
+        } else {
+            Err("empty_full_row".to_string())
+        };
+
+        // 4-Column Rescue Pass: if full-row OCR missed timestamp or dropped a valid ★3/★4 item,
+        // crop Columns 1 (Type), 2 (Name), 3 (Gacha Name), and 4 (Timestamp) independently!
+        if parsed.is_err() {
+            let c1_w = ((cw as f64) * 0.135).round().clamp(1.0, cw as f64) as u32;
+            let c2_x = ((cw as f64) * 0.120).round().clamp(0.0, (cw.saturating_sub(1)) as f64) as u32;
+            let c2_w = ((cw as f64) * 0.368).round().clamp(1.0, (cw.saturating_sub(c2_x)) as f64) as u32;
+            let c4_x = ((cw as f64) * 0.715).round().clamp(0.0, (cw.saturating_sub(1)) as f64) as u32;
+            let c4_w = cw.saturating_sub(c4_x).max(1);
+
+            let col4_crop = row_dyn.crop_imm(c4_x, 0, c4_w, rh).to_rgba8();
+            let col4_prep = preprocess_small_digits(&col4_crop, 96, 18);
+            let col4_raw = winrt_ocr_digits_rgba(&col4_prep).unwrap_or_default();
+            let (ts_opt, _, _) = extract_and_normalize_timestamp(&compact_cjk_spaces(&col4_raw));
+
+            if let Some(ts_str) = ts_opt {
+                let col1_crop = row_dyn.crop_imm(0, 0, c1_w, rh).to_rgba8();
+                let col1_up = DynamicImage::ImageRgba8(col1_crop)
+                    .resize_exact((c1_w as f64 * 2.1) as u32, (rh as f64 * 2.1) as u32, FilterType::CatmullRom)
+                    .to_rgba8();
+                let col1_raw = winrt_ocr_rgba(&col1_up).unwrap_or_default();
+
+                let col2_crop = row_dyn.crop_imm(c2_x, 0, c2_w, rh).to_rgba8();
+                let col2_up = DynamicImage::ImageRgba8(col2_crop)
+                    .resize_exact((c2_w as f64 * 2.2) as u32, (rh as f64 * 2.2) as u32, FilterType::CatmullRom)
+                    .to_rgba8();
+                let col2_raw = winrt_ocr_rgba(&col2_up).unwrap_or_default();
+
+                let marker = if !col1_raw.trim().is_empty() {
+                    col1_raw.trim().to_string()
+                } else if !col3_banner.is_empty() {
+                    "アニマ".to_string()
+                } else {
+                    String::new()
+                };
+                let stitched = format!("{} {} {} {}", marker, col2_raw.trim(), col3_banner, ts_str);
+                if let Ok(rescued) = parse_ocr_row(&stitched, hsv_rank, effective_pool, &catalog) {
+                    parsed = Ok(rescued);
+                }
+            }
         }
 
-        match parse_ocr_row(&text, hsv_rank, effective_pool, &catalog) {
-            Ok(rec) => records.push(rec),
+        match parsed {
+            Ok(mut rec) => {
+                if !col3_banner.is_empty() {
+                    rec.banner_name = col3_banner;
+                }
+                records.push(rec);
+            }
             Err(reason) => {
-                skipped += 1;
-                skipped_details.push(format!("row{}: [{}] raw={}", i + 1, reason, text));
-                if reason == "multi_row_overlap" {
-                    warnings.push(format!("第 {} 列偵測到多筆時間戳（請微調藍框高度與每頁行數）", i + 1));
+                if reason != "empty_full_row" {
+                    skipped += 1;
+                    skipped_details.push(format!("row{}: [{}] raw={}", i + 1, reason, text));
+                    if reason == "multi_row_overlap" {
+                        warnings.push(format!("第 {} 列偵測到多筆時間戳（請微調藍框高度與每頁行數）", i + 1));
+                    }
                 }
             }
         }

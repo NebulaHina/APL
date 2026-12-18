@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" data-i18n-title="tt_update" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.15</span>
+          <span id="sidebarVerText">v0.2.16</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -184,6 +184,9 @@
               <select id="filterPool" class="select" style="width:200px">
                 <option value="all" data-i18n="hist_all_pools">全部卡池</option>
               </select>
+              <select id="filterBanner" class="select" style="width:190px">
+                <option value="all" data-i18n="hist_all_banners">全部具體卡池</option>
+              </select>
               <select id="filterRank" class="select" style="width:140px">
                 <option value="all" data-i18n="hist_all_ranks">全部稀有度</option>
                 <option value="5" data-i18n="hist_r5">僅 ★5</option>
@@ -206,6 +209,7 @@
                 <thead>
                   <tr>
                     <th data-i18n="th_pool">觀測卡池</th>
+                    <th data-i18n="th_banner">具體卡池</th>
                     <th data-i18n="th_rank">星級</th>
                     <th data-i18n="th_name">名稱</th>
                     <th data-i18n="th_time">時間</th>
