@@ -7,7 +7,7 @@ use std::fs;
 use std::io::Cursor;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
 };
 use std::thread;
 use std::time::Duration;
@@ -383,7 +383,8 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
         .collect();
 
     // Handle `1|20`, `2l20`, `3I20`, `1-20` where `/` was misread as vertical bar or I/l between digits
-    let sep_re = Regex::new(r"([0-9Il|!]{1,3})\s*[/|\\\-:：]\s*(\d{1,3})").unwrap();
+    static SEP_RE: OnceLock<Regex> = OnceLock::new();
+    let sep_re = SEP_RE.get_or_init(|| Regex::new(r"([0-9Il|!]{1,3})\s*[/|\\\-:：]\s*(\d{1,3})").unwrap());
     if let Some(cap) = sep_re.captures(&pre) {
         let left_clean: String = cap[1]
             .chars()
@@ -407,7 +408,8 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
         })
         .collect();
 
-    let slash_re = Regex::new(r"(\d{1,3})\s*/\s*(\d{1,3})").unwrap();
+    static SLASH_RE: OnceLock<Regex> = OnceLock::new();
+    let slash_re = SLASH_RE.get_or_init(|| Regex::new(r"(\d{1,3})\s*/\s*(\d{1,3})").unwrap());
     if let Some(cap) = slash_re.captures(&cleaned) {
         if let (Ok(cur), Ok(tot)) = (cap[1].parse::<usize>(), cap[2].parse::<usize>()) {
             if cur >= 1 && tot >= 1 && tot <= 999 {
@@ -417,7 +419,8 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
     }
 
     // Fallback when thin `/` is dropped by OCR (e.g. "1 20" or "16 19")
-    let pair_re = Regex::new(r"(\d{1,3})\s+(\d{1,3})").unwrap();
+    static PAIR_RE: OnceLock<Regex> = OnceLock::new();
+    let pair_re = PAIR_RE.get_or_init(|| Regex::new(r"(\d{1,3})\s+(\d{1,3})").unwrap());
     if let Some(cap) = pair_re.captures(&cleaned) {
         if let (Ok(cur), Ok(tot)) = (cap[1].parse::<usize>(), cap[2].parse::<usize>()) {
             if cur >= 1 && tot >= cur && tot <= 999 {
@@ -427,7 +430,8 @@ pub fn parse_page_numbers(raw: &str) -> (Option<usize>, Option<usize>, String) {
     }
 
     // Partial fallback: `/20` when single-digit current page was dropped, still recover total pages!
-    let tot_only_re = Regex::new(r"/\s*(\d{1,3})").unwrap();
+    static TOT_ONLY_RE: OnceLock<Regex> = OnceLock::new();
+    let tot_only_re = TOT_ONLY_RE.get_or_init(|| Regex::new(r"/\s*(\d{1,3})").unwrap());
     if let Some(cap) = tot_only_re.captures(&cleaned) {
         if let Ok(tot) = cap[1].parse::<usize>() {
             if tot >= 1 && tot <= 999 {
@@ -772,10 +776,13 @@ pub fn compact_cjk_spaces(raw: &str) -> String {
 /// Returns `(normalized_ts, matched_raw_substring, total_matches_count)`.
 pub fn extract_and_normalize_timestamp(text: &str) -> (Option<String>, Option<String>, usize) {
     // WinRT JP OCR frequently reads `-` as katakana `ー` (U+30FC), kanji `一`, en/em dash, or minus sign
-    let re = Regex::new(
-        r"(2\s*0\s*\d\s*\d\s*[/\-ー一—–−]\s*\d(?:\s*\d)?\s*[/\-ー一—–−]\s*\d(?:\s*\d)?\s+\d(?:\s*\d)?\s*[:：]\s*\d\s*\d(?:\s*[:：]\s*\d\s*\d)?)",
-    )
-    .unwrap();
+    static TS_RE: OnceLock<Regex> = OnceLock::new();
+    let re = TS_RE.get_or_init(|| {
+        Regex::new(
+            r"(2\s*0\s*\d\s*\d\s*[/\-ー一—–−]\s*\d(?:\s*\d)?\s*[/\-ー一—–−]\s*\d(?:\s*\d)?\s+\d(?:\s*\d)?\s*[:：]\s*\d\s*\d(?:\s*[:：]\s*\d\s*\d)?)",
+        )
+        .unwrap()
+    });
 
     let matches: Vec<String> = re
         .captures_iter(text)
@@ -787,10 +794,13 @@ pub fn extract_and_normalize_timestamp(text: &str) -> (Option<String>, Option<St
     }
 
     let raw_m = matches[0].clone();
-    let date_time_re = Regex::new(
-        r"^(\d(?:\s*\d){3})\s*[/\-ー一—–−]\s*(\d(?:\s*\d)?)\s*[/\-ー一—–−]\s*(\d(?:\s*\d)?)\s+(\d(?:\s*\d)?)\s*[:：]\s*(\d\s*\d)(?:\s*[:：]\s*(\d\s*\d))?$",
-    )
-    .unwrap();
+    static DATE_TIME_RE: OnceLock<Regex> = OnceLock::new();
+    let date_time_re = DATE_TIME_RE.get_or_init(|| {
+        Regex::new(
+            r"^(\d(?:\s*\d){3})\s*[/\-ー一—–−]\s*(\d(?:\s*\d)?)\s*[/\-ー一—–−]\s*(\d(?:\s*\d)?)\s+(\d(?:\s*\d)?)\s*[:：]\s*(\d\s*\d)(?:\s*[:：]\s*(\d\s*\d))?$",
+        )
+        .unwrap()
+    });
 
     let strip_ws = |s: &str| -> String { s.chars().filter(|c| !c.is_whitespace()).collect() };
 
@@ -1029,7 +1039,8 @@ pub fn parse_ocr_row(
         _ => return Err("missing_or_invalid_timestamp".to_string()),
     };
 
-    let star_re = Regex::new(r"\(?\s*[★☆]\s*([345])\s*\)?").unwrap();
+    static STAR_RE: OnceLock<Regex> = OnceLock::new();
+    let star_re = STAR_RE.get_or_init(|| Regex::new(r"\(?\s*[★☆]\s*([345])\s*\)?").unwrap());
     let mut explicit_rank: Option<u8> = None;
     if let Some(cap) = star_re.captures(&compact) {
         if let Ok(r) = cap[1].parse::<u8>() {
@@ -1537,9 +1548,22 @@ pub struct CaptureProgress {
     pub scan_to_end: bool,
 }
 
+struct CaptureWorkerGuard {
+    running: Arc<AtomicBool>,
+    worker_active: Arc<AtomicBool>,
+}
+
+impl Drop for CaptureWorkerGuard {
+    fn drop(&mut self) {
+        self.running.store(false, Ordering::SeqCst);
+        self.worker_active.store(false, Ordering::SeqCst);
+    }
+}
+
 #[derive(Clone)]
 pub struct CaptureController {
     running: Arc<AtomicBool>,
+    worker_active: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
     logs: Arc<Mutex<Vec<String>>>,
     detected_uid: Arc<Mutex<Option<String>>>,
@@ -1550,6 +1574,7 @@ impl CaptureController {
     pub fn new() -> Self {
         Self {
             running: Arc::new(AtomicBool::new(false)),
+            worker_active: Arc::new(AtomicBool::new(false)),
             stop_flag: Arc::new(AtomicBool::new(false)),
             logs: Arc::new(Mutex::new(Vec::new())),
             detected_uid: Arc::new(Mutex::new(None)),
@@ -1591,8 +1616,7 @@ impl CaptureController {
 
     pub fn stop(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        self.running.store(false, Ordering::SeqCst);
-        self.log("スキャンを停止しました。");
+        self.log("スキャン停止を要求しました…");
     }
 
     pub fn start_auto<F>(
@@ -1607,12 +1631,27 @@ impl CaptureController {
         scan_all_pools: bool,
         scan_to_end: bool,
         on_records: F,
-    ) where
+    ) -> Result<(), String>
+    where
         F: Fn(Option<String>, Vec<GachaRecord>) -> (usize, usize) + Send + 'static,
     {
-        if self.running.swap(true, Ordering::SeqCst) {
-            return;
+        // If a previous worker is currently stopping, wait briefly (up to 1.5s) for clean exit
+        if self.worker_active.load(Ordering::SeqCst) && self.stop_flag.load(Ordering::SeqCst) {
+            for _ in 0..30 {
+                if !self.worker_active.load(Ordering::SeqCst) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
         }
+        if self
+            .worker_active
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("OCR 採集仍在執行或停止中，請稍候 1 秒再試".to_string());
+        }
+        self.running.store(true, Ordering::SeqCst);
         self.stop_flag.store(false, Ordering::SeqCst);
         if let Ok(mut g) = self.detected_uid.lock() {
             *g = None;
@@ -1684,6 +1723,10 @@ impl CaptureController {
         });
 
         thread::spawn(move || {
+            let _guard = CaptureWorkerGuard {
+                running: Arc::clone(&ctrl.running),
+                worker_active: Arc::clone(&ctrl.worker_active),
+            };
             ctrl.log("⌨️ 提示：採集過程中隨時按鍵盤「F8」可立即停止（遊戲全螢幕也有效）✦");
             if !watch_only {
                 for s in (1..=3).rev() {
@@ -2177,6 +2220,7 @@ impl CaptureController {
             ctrl.log("採集セッションを終了しました✦");
             ctrl.running.store(false, Ordering::SeqCst);
         });
+        Ok(())
     }
 }
 

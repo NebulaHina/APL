@@ -1,6 +1,6 @@
 [package]
 name = "ap-gacha-jp"
-version = "0.2.18"
+version = "0.2.19"
 edition = "2021"
 
 [dependencies]
@@ -13,6 +13,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 base64 = "0.22"
 chrono = "0.4"
 regex = "1"
+sha2 = "0.10"
+getrandom = "0.2"
 
 [dependencies.windows]
 version = "0.58"

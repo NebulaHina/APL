@@ -3,7 +3,34 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+static PROFILE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static LAST_BATCH_TS: AtomicI64 = AtomicI64::new(0);
+
+pub fn with_profile_lock<F, R>(f: F) -> R
+where
+    F: FnOnce() -> R,
+{
+    let m = PROFILE_LOCK.get_or_init(|| Mutex::new(()));
+    let _guard = m.lock().unwrap_or_else(|e| e.into_inner());
+    f()
+}
+
+fn next_monotonic_batch_ts() -> i64 {
+    let now = Local::now().timestamp_millis();
+    let mut prev = LAST_BATCH_TS.load(Ordering::Relaxed);
+    loop {
+        let next = if now > prev { now } else { prev + 1 };
+        match LAST_BATCH_TS.compare_exchange_weak(prev, next, Ordering::SeqCst, Ordering::Relaxed) {
+            Ok(_) => return next,
+            Err(actual) => prev = actual,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PoolMeta {
@@ -145,9 +172,47 @@ pub fn sanitize_uid(uid: &str) -> String {
 pub fn save_profile(profile: &mut Profile) -> Result<(), String> {
     profile.uid = sanitize_uid(&profile.uid);
     profile.updated_at = now_str();
-    let path = profiles_dir().join(format!("{}.json", profile.uid));
+    let dir = profiles_dir();
+    let path = dir.join(format!("{}.json", profile.uid));
+    let tmp = dir.join(format!("{}.json.tmp", profile.uid));
     let txt = serde_json::to_string_pretty(profile).map_err(|e| e.to_string())?;
-    fs::write(path, txt).map_err(|e| e.to_string())
+    {
+        let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(txt.as_bytes()).map_err(|e| e.to_string())?;
+        let _ = f.sync_all();
+    }
+    fs::rename(&tmp, &path).or_else(|_| {
+        let res = fs::write(&path, &txt).map_err(|e| e.to_string());
+        let _ = fs::remove_file(&tmp);
+        res
+    })
+}
+
+fn backup_corrupt_profile(path: &PathBuf) {
+    if !path.is_file() {
+        return;
+    }
+    let ts = Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let mut backup = path.as_os_str().to_os_string();
+    backup.push(format!(".corrupt.{}", ts));
+    let backup_path = PathBuf::from(backup);
+    if !backup_path.exists() {
+        let _ = fs::copy(path, &backup_path);
+    }
+}
+
+fn first_existing_uid() -> Option<String> {
+    let dir = profiles_dir();
+    let mut paths: Vec<PathBuf> = fs::read_dir(&dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|x| x.path()))
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .next()
+        .and_then(|p| p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()))
 }
 
 pub fn list_profiles() -> Vec<ProfileSummary> {
@@ -197,27 +262,82 @@ pub fn list_profiles() -> Vec<ProfileSummary> {
     out
 }
 
-pub fn load_profile(uid: Option<&str>) -> Profile {
-    let list = list_profiles();
-    let target = uid
-        .map(sanitize_uid)
-        .unwrap_or_else(|| list[0].uid.clone());
+/// Read-only profile loader for GET endpoints:
+/// - Never creates ghost profile files on disk for arbitrary `?uid=...` queries.
+/// - Never overwrites a corrupt JSON file (backs it up to `.corrupt.<ts>` instead).
+/// - Avoids parsing all profiles when a specific `uid` is requested.
+pub fn load_profile_readonly(uid: Option<&str>) -> Profile {
+    let target = match uid.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(u) => sanitize_uid(u),
+        None => first_existing_uid().unwrap_or_else(|| "JP-MAIN".to_string()),
+    };
     let path = profiles_dir().join(format!("{}.json", target));
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(prof) = serde_json::from_str::<Profile>(&raw) {
-            return prof;
+    if path.is_file() {
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(prof) = serde_json::from_str::<Profile>(&raw) {
+                return prof;
+            }
+        }
+        // Corrupt file: preserve it safely without overwriting!
+        backup_corrupt_profile(&path);
+        return Profile {
+            uid: target.clone(),
+            server: "JP".to_string(),
+            nickname: format!("{} (資料待修復)", target),
+            is_demo: false,
+            updated_at: now_str(),
+            records: Vec::new(),
+        };
+    }
+    // Requested UID does not exist: fall back to first existing profile if any, without writing disk
+    if uid.is_some() {
+        if let Some(existing) = first_existing_uid() {
+            let ep = profiles_dir().join(format!("{}.json", existing));
+            if let Ok(raw) = fs::read_to_string(&ep) {
+                if let Ok(prof) = serde_json::from_str::<Profile>(&raw) {
+                    return prof;
+                }
+            }
         }
     }
-    let mut blank = Profile {
+    Profile {
+        uid: target.clone(),
+        server: "JP".to_string(),
+        nickname: if target == "JP-MAIN" {
+            "メインアカウント (JP)".to_string()
+        } else {
+            target
+        },
+        is_demo: false,
+        updated_at: now_str(),
+        records: Vec::new(),
+    }
+}
+
+/// Loader for write operations (call inside `with_profile_lock`).
+/// Preserves corrupt files via backup instead of silently clobbering them with a blank file.
+pub fn load_profile(uid: Option<&str>) -> Profile {
+    let target = match uid.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(u) => sanitize_uid(u),
+        None => first_existing_uid().unwrap_or_else(|| "JP-MAIN".to_string()),
+    };
+    let path = profiles_dir().join(format!("{}.json", target));
+    if path.is_file() {
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(prof) = serde_json::from_str::<Profile>(&raw) {
+                return prof;
+            }
+        }
+        backup_corrupt_profile(&path);
+    }
+    Profile {
         uid: target.clone(),
         server: "JP".to_string(),
         nickname: target,
         is_demo: false,
         updated_at: now_str(),
         records: Vec::new(),
-    };
-    let _ = save_profile(&mut blank);
-    blank
+    }
 }
 
 pub fn normalize_record_time(t: &str) -> String {
@@ -373,7 +493,7 @@ pub fn merge_records_with_budget(
 
     let mut added = 0usize;
     let mut existing_hits = 0usize;
-    let base_ts = Local::now().timestamp_millis();
+    let base_ts = next_monotonic_batch_ts();
     for (idx, mut rec) in incoming.into_iter().enumerate() {
         if !valid_pools.contains(rec.pool_id.as_str()) {
             rec.pool_id = "character_event".to_string();
@@ -650,7 +770,7 @@ pub fn export_uigf(profile: &Profile) -> Value {
         "info": {
             "export_timestamp": Local::now().timestamp(),
             "export_app": "AzurPromilia Lab",
-            "export_app_version": "0.2.0",
+            "export_app_version": env!("CARGO_PKG_VERSION"),
             "version": "v4.0",
             "game": "azur_promilia",
             "region": profile.server,

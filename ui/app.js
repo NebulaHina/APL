@@ -22,9 +22,17 @@ function toast(msg) {
 }
 
 async function api(url, opts = {}) {
+  const { headers: extraHeaders, ...restOpts } = opts;
+  const headers = {
+    "Content-Type": "application/json",
+    ...(extraHeaders || {}),
+  };
+  if (window.__APL_TOKEN__) {
+    headers["X-APL-Token"] = window.__APL_TOKEN__;
+  }
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
+    ...restOpts,
+    headers,
   });
   if (!res.ok) {
     const txt = await res.text();
@@ -1073,7 +1081,9 @@ $("btnManualAdd").addEventListener("click", async () => {
 
 const triggerExportJson = async () => {
   try {
-    const resp = await fetch(`/api/export/uigf?uid=${encodeURIComponent(state.uid)}`);
+    const resp = await fetch(`/api/export/uigf?uid=${encodeURIComponent(state.uid)}`, {
+      headers: window.__APL_TOKEN__ ? { "X-APL-Token": window.__APL_TOKEN__ } : {},
+    });
     const txt = await resp.text();
     const fname = `azurpromilia_lab_uigf_${state.uid}.json`;
     const res = await api("/api/save-export", {

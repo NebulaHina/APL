@@ -1,4 +1,4 @@
-# Rust build artifacts & binaries (upload compiled .exe & Setup.exe to GitHub Releases)
+﻿# Rust build artifacts & binaries (upload compiled .exe & Setup.exe to GitHub Releases)
 /target/
 /*.exe
 *.exe.new
@@ -28,3 +28,7 @@
 __pycache__/
 .DS_Store
 Thumbs.db
+src/__pycache__/
+AzurPromilia Lab.exe
+data/wiki/sync_engine.py
+
