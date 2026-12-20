@@ -104,7 +104,7 @@
           <button id="btnOpenSettings" class="btn btn-sm sidebar-settings-btn" data-i18n="btn_settings">⚙️ 設定</button>
         </div>
         <button id="btnAppUpdate" class="btn btn-sm sidebar-ver-btn" data-i18n-title="tt_update" title="GitHub Releases 版本檢查與更新">
-          <span id="sidebarVerText">v0.2.16</span>
+          <span id="sidebarVerText">v0.2.17</span>
           <span class="sidebar-ver-sep">·</span>
           <span id="sidebarVerAct" data-i18n="btn_check_update">🚀 檢查更新</span>
           <span id="sidebarVerBadge" class="ver-new-badge" style="display:none">NEW</span>
@@ -747,7 +747,36 @@
                   </table>
                 </div>
                 <div id="gcHowFoot" style="font-size:12px;color:var(--muted);line-height:1.6">
-                  從 0 抽開始計算時，出 ★5 的平均抽數約為角色 58.3 抽、靈子 46.7 抽。此為期望值參考，實際仍可能 10 抽內出貨或至保底才出。
+                  從 0 抽開始計算時，出 ★5 的平均抽數約為角色 58.3 抽（中位數 73 抽、滿命 7 體平均 407.8 抽）、靈子 46.7 抽；恆常觀測初回累計 50 抽可自選 1 位常駐 ★5 角色。此為期望值參考，實際仍可能提前出貨或至保底才出。
+                </div>
+              </div>
+            </div>
+
+            <!-- Equipment Forging Quality Probability Calculator (ProjectALE / KR Official 12/17 Verified) -->
+            <div id="forgeCalcCard" style="display:flex;flex-direction:column;gap:12px;margin-top:6px">
+              <div class="gc-how-head">
+                <span style="color:#f59e0b">⚒️</span>
+                <span id="fgTitle">裝備鍛造品質機率計算器（織物レシピ・5 階裝備）</span>
+                <span class="gc-how-en">FORGE PROBABILITY</span>
+              </div>
+              <div class="gc-panel" style="gap:14px">
+                <div id="fgSub" style="font-size:12.5px;color:var(--muted);line-height:1.6">
+                  依韓國官方 12/17 機率開示與 ProjectALE 驗證公式，輸入農園配置奇波的「鍛造適性分數（0–100）」，即時試算 5 階裝備各品質排出率與傳說期望鍛造次數。
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <label for="fgScoreInput" id="fgScoreLbl" style="font-size:13px;font-weight:700;color:var(--text)">奇波鍛造適性分數</label>
+                  <input id="fgScoreInput" type="number" min="0" max="100" value="80" class="input" style="width:92px;text-align:center;font-weight:800" />
+                  <div style="display:flex;gap:6px;flex-wrap:wrap" id="fgPresets">
+                    <button type="button" class="btn btn-sm" data-fgscore="0" id="fgBtn0">未配置 (0)</button>
+                    <button type="button" class="btn btn-sm" data-fgscore="50">50</button>
+                    <button type="button" class="btn btn-sm" data-fgscore="70">70</button>
+                    <button type="button" class="btn btn-sm btn-primary" data-fgscore="80" id="fgBtn80">80（轉折點）</button>
+                    <button type="button" class="btn btn-sm" data-fgscore="88" id="fgBtn88">88（現行上限）</button>
+                  </div>
+                </div>
+                <div id="fgResultGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px"></div>
+                <div id="fgTipNote" style="font-size:12px;color:var(--muted);line-height:1.6;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25)">
+                  💡 <strong>80 分轉折點</strong>：鍛造分數達 80 時，普通品質權重觸底固定為 1，傳說機率由未配置 2.50%（期望 40 次）躍升至 9.54%（期望 10.5 次）；80→88 分僅微增 +0.44pt。建議於 <strong>世界等級 WL4 以上</strong>再集中嚴選高適性奇波（80+ 出現率較 WL3 高約 43 倍）。
                 </div>
               </div>
             </div>
@@ -1426,6 +1455,17 @@
                   <div class="guide-src-url">https://wiki.biligame.com/ap/首页</div>
                   <div class="guide-src-desc" id="gdSrcBwiki" data-i18n-html="gd_src_bwiki">
                     透過 MediaWiki API 依 <code>gameId</code> 精準對照中文角色名、奇波名、裝備名稱與專有名詞詞彙表，作為繁體中文介面翻譯基準。
+                  </div>
+                </a>
+
+                <a class="guide-src-card" href="https://project-alelab.com/azur-promilia" target="_blank" rel="noopener noreferrer" style="--src-accent:#ec4899">
+                  <div class="guide-src-head">
+                    <span class="guide-src-name">ProjectALE（project-alelab.com）</span>
+                    <span class="guide-src-badge" data-i18n="gd_badge_ver">機率驗證</span>
+                  </div>
+                  <div class="guide-src-url">https://project-alelab.com/azur-promilia</div>
+                  <div class="guide-src-desc" id="gdSrcAle" data-i18n="gd_src_ale">
+                    正式版抽卡軟保底與期望值驗證、官方繁體中文角色譯名對照、傷害計算式與韓國官方 12/17 鍛造／適性／捕獲機率統計資料。
                   </div>
                 </a>
 

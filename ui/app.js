@@ -2465,8 +2465,8 @@ function updatePityCalc() {
   if ($("gcRuleThAnima")) $("gcRuleThAnima").textContent = isZh ? "靈子" : "アニマ";
   if ($("gcHowFoot"))
     $("gcHowFoot").textContent = isZh
-      ? "從 0 抽開始計算時，出 ★5 的平均抽數約為角色 58 回（58.3）、靈子 47 回（46.7）。此為期望值參考，也可能 10 抽內就出貨或抽到保底才出。"
-      : "0回から引き始めたとき、★5が出るまでの平均はキャラが約58回、アニマが約47回です。あくまで平均なので、10回で出ることも、天井まで出ないこともあります。";
+      ? "從 0 抽開始計算時，出 ★5 的平均抽數約為角色 58.3 回（中位數 73 回、滿命 7 體平均 407.8 回）、靈子 46.7 回；恆常觀測初回累計 50 抽可自選 1 位常駐 ★5 角色。此為期望值參考，也可能 10 抽內就出貨或抽到保底才出。"
+      : "0回から引き始めたとき、★5が出るまでの平均はキャラが約58.3回（中央値73回・完凸7体平均407.8回）、アニマが約46.7回です。恒常観測では初回累計50連で好きな恒常★5を1体選択できます。";
 
   const ruleTbody = $("gcRuleTbody");
   if (ruleTbody) {
@@ -2498,6 +2498,57 @@ function updatePityCalc() {
       )
       .join("");
   }
+  if (typeof updateForgeCalc === "function") updateForgeCalc();
+}
+
+/* Equipment Forging Quality Probability Calculator (ProjectALE / KR Official 12/17 Verified) */
+function updateForgeCalc() {
+  const inp = $("fgScoreInput");
+  const grid = $("fgResultGrid");
+  if (!inp || !grid) return;
+  const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
+  const s = Math.max(0, Math.min(100, Math.round(Number(inp.value) || 0)));
+
+  if ($("fgTitle")) $("fgTitle").textContent = isZh ? "裝備鍛造品質機率計算器（織物レシピ・5 階裝備）" : "装備鍛造クオリティ確率計算機（織物のレシピ・5グレード）";
+  if ($("fgSub")) $("fgSub").textContent = isZh
+    ? "依韓國官方 12/17 機率開示與 ProjectALE 驗證公式，輸入農園配置奇波的「鍛造適性分數（0–100）」，即時試算 5 階裝備各品質排出率與傳說期望鍛造次數。"
+    : "韓国NEXON公式12/17確率開示およびProjectALE検証式に基づき、配置キボの「鍛造適性スコア（0〜100）」から5グレード装備の品質確率とレジェンド期待制作回数を算出します。";
+  if ($("fgScoreLbl")) $("fgScoreLbl").textContent = isZh ? "奇波鍛造適性分數" : "キボ鍛造適性スコア";
+  if ($("fgBtn0")) $("fgBtn0").textContent = isZh ? "未配置 (0)" : "未配置 (0)";
+  if ($("fgBtn80")) $("fgBtn80").textContent = isZh ? "80（轉折點）" : "80（変曲点）";
+  if ($("fgBtn88")) $("fgBtn88").textContent = isZh ? "88（現行上限）" : "88（現行最大）";
+  if ($("fgTipNote")) {
+    $("fgTipNote").innerHTML = isZh
+      ? "💡 <strong>80 分轉折點</strong>：鍛造分數達 80 時，普通品質權重觸底固定為 1，傳說機率由未配置 2.50%（期望 40.0 次）躍升至 9.54%（期望 10.5 次）；80→88 分僅微增 +0.44pt。建議於 <strong>世界等級 WL4 以上</strong>再集中嚴選高適性奇波（80+ 出現率較 WL3 高約 43 倍）。"
+      : "💡 <strong>80点の壁（変曲点）</strong>：スコア80でノーマル枠の重みが下限1に到達し、レジェンド率は未配置2.50%（期待40.0回）から9.54%（期待10.5回）へ上昇します（80→88点は+0.44ptのみ）。高適性キボ厳選は <strong>世界ランク WL4以上</strong> が圧倒的に効率的です（80点以上の出現率がWL3比で約43倍）。";
+  }
+
+  // Official weights: s=0 -> [250, 325, 300, 100, 25]; s=1..100 -> [max(1, 240-3s), 335+s, 311+s, 99+s, 24+s]
+  const w = s === 0
+    ? [250, 325, 300, 100, 25]
+    : [Math.max(1, 240 - 3 * s), 335 + s, 311 + s, 99 + s, 24 + s];
+  const total = w.reduce((a, b) => a + b, 0);
+  const probs = w.map((x) => (x / total) * 100);
+  const expLeg = total / w[4];
+
+  const items = [
+    { label: isZh ? "傳說 (Legend)" : "レジェンド", val: `${probs[4].toFixed(2)}%`, sub: isZh ? `期望約 ${expLeg.toFixed(1)} 次` : `期待 約${expLeg.toFixed(1)}回`, color: "#fbbf24", bg: "rgba(251,191,36,0.12)", bd: "rgba(251,191,36,0.38)" },
+    { label: isZh ? "史詩 (Epic)" : "エピック", val: `${probs[3].toFixed(2)}%`, sub: isZh ? `權重 ${w[3]}` : `重み ${w[3]}`, color: "#c084fc", bg: "rgba(192,132,252,0.10)", bd: "rgba(192,132,252,0.30)" },
+    { label: isZh ? "稀有 (Rare)" : "レア", val: `${probs[2].toFixed(2)}%`, sub: isZh ? `權重 ${w[2]}` : `重み ${w[2]}`, color: "#60a5fa", bg: "rgba(96,165,250,0.10)", bd: "rgba(96,165,250,0.28)" },
+    { label: isZh ? "精良 (Uncommon)" : "アンコモン", val: `${probs[1].toFixed(2)}%`, sub: isZh ? `權重 ${w[1]}` : `重み ${w[1]}`, color: "#34d399", bg: "rgba(52,211,153,0.10)", bd: "rgba(52,211,153,0.28)" },
+    { label: isZh ? "普通 (Normal)" : "ノーマル", val: `${probs[0].toFixed(2)}%`, sub: isZh ? `權重 ${w[0]}` : `重み ${w[0]}`, color: "#94a3b8", bg: "rgba(148,163,184,0.08)", bd: "rgba(148,163,184,0.24)" },
+  ];
+  grid.innerHTML = items.map((it) => `
+    <div style="padding:10px 12px;border-radius:10px;background:${it.bg};border:1px solid ${it.bd};display:flex;flex-direction:column;gap:3px">
+      <div style="font-size:11.5px;font-weight:700;color:${it.color}">${it.label}</div>
+      <div style="font-size:20px;font-weight:900;color:${it.color};font-variant-numeric:tabular-nums">${it.val}</div>
+      <div style="font-size:11px;color:var(--muted)">${it.sub}</div>
+    </div>`).join("");
+
+  document.querySelectorAll("#fgPresets button[data-fgscore]").forEach((btn) => {
+    const active = Number(btn.dataset.fgscore) === s;
+    btn.classList.toggle("btn-primary", active);
+  });
 }
 
 /* Legacy stub kept as no-op; replaced by 1:1 azupuro.com Market Surge Planner below */
@@ -2611,6 +2662,16 @@ document.querySelectorAll("#gcPoolTabs .gc-tab-btn").forEach((b) => {
   b.addEventListener("click", () => {
     gcPoolType = b.dataset.gpool === "char" ? "char" : "anima";
     updatePityCalc();
+  });
+});
+if ($("fgScoreInput")) {
+  $("fgScoreInput").addEventListener("input", updateForgeCalc);
+  $("fgScoreInput").addEventListener("change", updateForgeCalc);
+}
+document.querySelectorAll("#fgPresets button[data-fgscore]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if ($("fgScoreInput")) $("fgScoreInput").value = btn.dataset.fgscore;
+    updateForgeCalc();
   });
 });
 ["mkBuy", "mkSell", "mkQty", "mkTax"].forEach((id) => {
@@ -8859,12 +8920,14 @@ Object.assign(I18N.zh, {
   gd_badge_main: "主資料庫",
   gd_badge_ext: "圖鑑擴充",
   gd_badge_zh: "中文詞彙",
+  gd_badge_ver: "機率驗證",
   gd_badge_std: "格式標準",
   gd_name_bwiki: "Bwiki — 藍色星原：旅謠維基",
   gd_name_oss: "開源社群工具參考（UIGF v4.0 / AP-Url）",
   gd_src_azu: "奇波圖鑑（208 隻）、奇波對決 Tier 榜／編隊建構器／技能威力表／星冠盃 NPC 對手（90 位）、裝備圖鑑與傷害最佳化（87 件）、奇波蛋與孵化機率（73 種）、採蛋與刷閃路線、探索大圖、觀測機率計算機與交易所漲價資料庫。",
-  gd_src_enn: "靈子圖鑑（77 件）、奇波因子／詞條圖鑑（122 族）、星祝（星之祝福）圖鑑（76 件）、料理食譜與 Buff 圖鑑（77 道）。",
+  gd_src_enn: "靈子圖鑑（80 件）、奇波因子／詞條圖鑑（122 族）、星祝（星之祝福）圖鑑（76 件）、料理食譜與 Buff 圖鑑（77 道）。",
   gd_src_bwiki: "透過 MediaWiki API 依 <code>gameId</code> 精準對照中文角色名、奇波名、裝備名稱與專有名詞詞彙表，作為繁體中文介面翻譯基準。",
+  gd_src_ale: "正式版抽卡軟保底與期望值驗證、官方繁體中文角色譯名對照、傷害計算式與韓國官方 12/17 鍛造／適性／捕獲機率統計資料。",
   gd_src_oss: "參考開源抽卡工具與 UIGF v4.0 標準結構，提供跨平台相容的觀測紀錄 JSON 匯入／匯出備份格式。",
   gd_disclaimer: "※ 免責與版權聲明：本工具為非官方玩家輔助程式，上述網站資料僅供個人離線查閱與輔助計算使用。遊戲內角色、奇波、道具圖像與名稱等智慧財產權均歸原開發商及各資料站原作者所有。",
 });
@@ -8891,12 +8954,14 @@ Object.assign(I18N.ja, {
   gd_badge_main: "メインDB",
   gd_badge_ext: "図鑑拡張",
   gd_badge_zh: "中国語用語",
+  gd_badge_ver: "確率検証",
   gd_badge_std: "互換規格",
   gd_name_bwiki: "Bwiki — アズールプロミリア Wiki（中国語）",
   gd_name_oss: "OSS 参考ツール（UIGF v4.0 / AP-Url）",
   gd_src_azu: "キボ図鑑（208体）、キボファイト ティア表／編成ビルダー／技の威力表／星冠杯NPC対戦相手（90名）、装備図鑑・ダメージ最適化（87種）、タマゴと孵化確率（73種）、タマゴ・厳選ルート、探索マップ、ガチャ天井計算機、取引所の値上がりデータベース。",
-  gd_src_enn: "アニマ図鑑（77種）、キボ因子図鑑（122系統）、星祝図鑑（76種）、料理レシピ＆バフ図鑑（77種）。",
+  gd_src_enn: "アニマ図鑑（80種）、キボ因子図鑑（122系統）、星祝図鑑（76種）、料理レシピ＆バフ図鑑（77種）。",
   gd_src_bwiki: "MediaWiki API 経由で <code>gameId</code> ごとに中国語キャラクター名・キボ名・装備名・専門用語を対応付け、繁体字UI翻訳の基準辞書として使用しています。",
+  gd_src_ale: "正式版ガチャのソフト天井・期待値検証、公式繁体字キャラクター名対照、ダメージ計算式、韓国公式12/17鍛造・作業適性・捕獲確率の統計データ。",
   gd_src_oss: "オープンソースのガチャ履歴ツールおよび UIGF v4.0 標準フォーマットを参考に、クロスプラットフォーム互換の JSON インポート／エクスポートに対応しています。",
   gd_disclaimer: "※ 免責事項・著作権表示：本ツールは非公式のファンメイド補助アプリです。掲載データは個人のオフライン閲覧・計算補助を目的としており、ゲーム内のキャラクター・キボ・アイテム画像および名称等の知的財産権はすべて原開発元および各データベース運営者に帰属します。",
 });

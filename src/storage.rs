@@ -345,6 +345,7 @@ pub fn merge_records(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Resul
 /// Merge incoming records into `profile`, returning `(added_count, existing_duplicate_hits)`.
 /// Uses multiset (frequency) matching instead of a plain HashSet so multiple identical
 /// items pulled in the SAME minute (e.g. two identical ★3 animas in one 10-pull) are NEVER dropped!
+#[allow(dead_code)]
 pub fn merge_records_detailed(profile: &mut Profile, incoming: Vec<GachaRecord>) -> Result<(usize, usize), String> {
     merge_records_with_budget(profile, incoming, None)
 }
