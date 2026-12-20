@@ -863,6 +863,7 @@ th {
 .toast.show {
   opacity: 1;
   transform: translateY(0);
+  pointer-events: auto;
 }
 
 @media (max-width: 1060px) {

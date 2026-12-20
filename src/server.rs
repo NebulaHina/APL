@@ -1097,17 +1097,19 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController) 
                     .and_then(|s| s.to_str())
                     .unwrap_or("");
                 let exp_dir = crate::storage::app_base_dir().join("exports");
+                let _ = std::fs::create_dir_all(&exp_dir);
                 let target = if !safe_name.is_empty() { exp_dir.join(safe_name) } else { exp_dir.clone() };
                 #[cfg(windows)]
                 {
                     use std::os::windows::process::CommandExt;
                     let mut cmd = std::process::Command::new("explorer.exe");
                     if target.is_file() {
-                        cmd.arg(format!("/select,{}", target.to_string_lossy()));
+                        let win_path = target.to_string_lossy().replace('/', "\\");
+                        cmd.raw_arg(format!("/select,\"{}\"", win_path));
                     } else {
-                        cmd.arg(exp_dir.to_string_lossy().to_string());
+                        let win_dir = exp_dir.to_string_lossy().replace('/', "\\");
+                        cmd.arg(win_dir);
                     }
-                    cmd.creation_flags(0x08000000);
                     let _ = cmd.spawn();
                 }
                 let _ = req.respond(json_resp(200, &json!({"ok": true})));

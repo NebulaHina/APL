@@ -870,11 +870,11 @@ function showExportSavedToast(filename, title) {
   t.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px">
       <span>${escapeHtml(title)} <code style="font-size:11px;opacity:.85">exports/${escapeHtml(filename)}</code></span>
-      <button type="button" class="btn btn-sm btn-primary" style="padding:3px 9px;font-size:11px" onclick="revealExportedFile('${escFn}')">📂 ${isZh ? "開啟資料夾" : "フォルダを開く"}</button>
+      <button type="button" class="btn btn-sm btn-primary" style="padding:4px 10px;font-size:11.5px;cursor:pointer;pointer-events:auto" onclick="revealExportedFile('${escFn}')">📂 ${isZh ? "開啟資料夾" : "フォルダを開く"}</button>
     </div>`;
   t.classList.add("show");
   clearTimeout(t._t);
-  t._t = setTimeout(() => t.classList.remove("show"), 5500);
+  t._t = setTimeout(() => t.classList.remove("show"), 8500);
 }
 
 window.revealExportedFile = (filename) => {
