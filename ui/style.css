@@ -7856,3 +7856,138 @@ th {
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(124, 58, 237, 0.06));
   border-color: #4f46e5;
 }
+
+/* =====================================================================
+ * Light Theme Polish v0.2.21 — Complete Coverage for Bars, Pickers,
+ * Team Slots, Element Coverage, Modals & Detail Cards
+ * ===================================================================== */
+[data-theme="light"] .five-bar-wrap {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+[data-theme="light"] .five-bar-fill {
+  opacity: 0.24 !important;
+}
+[data-theme="light"] .five-bar-text {
+  color: #0f172a !important;
+}
+[data-theme="light"] .gacha-av-wrap,
+[data-theme="light"] .char-avatar,
+[data-theme="light"] .kd-thumb,
+[data-theme="light"] .kibo-dex-avatar,
+[data-theme="light"] .team-av-mini,
+[data-theme="light"] .an-art {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+/* Team Slots & Custom Avatar Picker Dropdown */
+[data-theme="light"] .team-slot {
+  background: #f8fafc !important;
+  border-color: rgba(79, 70, 229, 0.28) !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .team-slot.filled {
+  background: linear-gradient(135deg, #ffffff 0%, #f1f5ff 100%) !important;
+  border-color: rgba(79, 70, 229, 0.34) !important;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.07);
+}
+[data-theme="light"] .av-picker-btn {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .av-picker-btn:hover {
+  background: #eef2ff !important;
+  border-color: rgba(79, 70, 229, 0.45) !important;
+}
+[data-theme="light"] .av-picker-menu {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.15) !important;
+}
+[data-theme="light"] .av-picker-item {
+  color: #0f172a !important;
+}
+[data-theme="light"] .av-picker-item:hover {
+  background: rgba(79, 70, 229, 0.09) !important;
+}
+[data-theme="light"] .av-picker-item.selected {
+  background: rgba(79, 70, 229, 0.15) !important;
+  color: #3730a3 !important;
+}
+
+/* Element Coverage Pills & Matrix */
+[data-theme="light"] .cov-cell {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .cov-adv {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(5, 150, 105, 0.36) !important;
+}
+[data-theme="light"] .cov-neu {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-theme="light"] .cov-dis {
+  background: rgba(244, 63, 94, 0.11) !important;
+  border-color: rgba(225, 29, 72, 0.34) !important;
+}
+[data-theme="light"] .m-adv {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #047857 !important;
+}
+[data-theme="light"] .m-dis {
+  background: rgba(244, 63, 94, 0.14) !important;
+  color: #be123c !important;
+}
+
+/* Modals, Sync Log, Pity Table, Detail Views & Pills */
+[data-theme="light"] .ap-modal-backdrop {
+  background: rgba(15, 23, 42, 0.42) !important;
+}
+[data-theme="light"] .ap-modal-foot {
+  background: #f8fafc !important;
+  border-top-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-theme="light"] #syncLogBox {
+  background: #f8fafc !important;
+  color: #1e293b !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+[data-theme="light"] .gc-table {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .ht-sel-pill,
+[data-theme="light"] .ht-empty-overlay {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .anm-rar-badge,
+[data-theme="light"] .anm-codex-pill,
+[data-theme="light"] .anm-ext-btn,
+[data-theme="light"] .anm-role-chip,
+[data-theme="light"] .anm-pill,
+[data-theme="light"] .kwm-art-tabs,
+[data-theme="light"] .cwm-chibi-box,
+[data-theme="light"] .cwm-stats-panel,
+[data-theme="light"] .eg-hero-icon-box,
+[data-theme="light"] .kwm-art-box {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+}
+[data-theme="light"] .st-status-pill.ok {
+  background: rgba(16, 185, 129, 0.14) !important;
+  color: #047857 !important;
+  border-color: rgba(5, 150, 105, 0.35) !important;
+}
+[data-theme="light"] .st-status-pill.miss {
+  background: rgba(244, 63, 94, 0.12) !important;
+  color: #be123c !important;
+  border-color: rgba(225, 29, 72, 0.32) !important;
+}

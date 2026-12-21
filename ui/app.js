@@ -163,7 +163,7 @@ function renderAll() {
         : `<div style="font-size:12px;color:var(--muted);padding:10px 0">${isZh ? "尚未有 ★5 紀錄" : "まだ ★5 履歴がありません"}</div>`;
 
       const titleMain = isZh ? p.name_zh : p.name_jp;
-      const titleSub = isZh ? `${p.name_jp}・硬保底 ${p.pity_hard} 抽` : `ハード天井 ${p.pity_hard} 連（仮天井 ${p.pity_soft} 連）`;
+      const titleSub = isZh ? `硬保底 ${p.pity_hard} 抽（軟保底 ${p.pity_soft} 抽起）` : `ハード天井 ${p.pity_hard} 連（仮天井 ${p.pity_soft} 連）`;
       return `
         <div class="card pool-card">
           <div class="pool-head">
