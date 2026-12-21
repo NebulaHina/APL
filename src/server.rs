@@ -1396,6 +1396,7 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController, 
             (Method::Get, "/api/wiki/glossary") => {
                 let user_p = wiki_dir().join("user_glossary.json");
                 let bwiki_p = wiki_dir().join("bwiki_glossary.json");
+                let ale_p = wiki_dir().join("projectale_glossary.json");
                 let user_val: Value = std::fs::read_to_string(&user_p)
                     .ok()
                     .and_then(|s| serde_json::from_str(&s).ok())
@@ -1405,9 +1406,15 @@ fn handle_http_request(mut req: tiny_http::Request, capture: CaptureController, 
                     .and_then(|s| serde_json::from_str::<Value>(&s).ok())
                     .and_then(|v| v.as_object().map(|m| m.len()))
                     .unwrap_or(0);
+                let projectale_cnt = std::fs::read_to_string(&ale_p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .and_then(|v| v.get("ja_to_zh").and_then(|m| m.as_object()).map(|m| m.len()))
+                    .unwrap_or(0);
                 let _ = req.respond(json_resp(200, &json!({
                     "user": user_val,
-                    "bwiki_count": bwiki_cnt
+                    "bwiki_count": bwiki_cnt,
+                    "projectale_count": projectale_cnt
                 })));
             }
             (Method::Post, "/api/wiki/glossary") => {

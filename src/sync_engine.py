@@ -3,9 +3,11 @@
 """
 AzurPromilia Lab Automatic Incremental Sync Engine
 1. Syncs azupuro.com (Kibos, Tier, Meta Teams, NPC Opponents, Gear Optimizer, Assets)
-2. Syncs Bwiki (wiki.biligame.com/ap/) official Chinese names via exact gameId matching + Win32 S->T conversion
-3. Incrementally translates only newly-added Japanese strings into zh-TW with Bwiki terminology
-4. Preserves user_glossary.json overrides with highest priority
+2. Syncs promilia.ennead.cc (Animas, Factors, Star Blessings, Food)
+3. Syncs Bwiki (wiki.biligame.com/ap/) official Chinese names via exact gameId matching + Win32 S->T conversion
+4. Syncs ProjectALE (project-alelab.com) multilingual JP / ZH-TW / EN glossary (Characters, Equipment, Sets, Materials)
+5. Incrementally translates only newly-added Japanese strings into zh-TW with Bwiki + ProjectALE terminology
+6. Preserves user_glossary.json overrides with highest priority
 """
 import ctypes
 import json
@@ -790,6 +792,174 @@ def sync_bwiki_glossary(kibos, gear_data):
 
 
 # =====================================================================
+# Stage 4.5: Sync ProjectALE (project-alelab.com) Multilingual Glossary (JP / ZH-TW / EN)
+# =====================================================================
+def _extract_rsc_array_by_key(rsc_text: str, key_marker: str):
+    dec = json.JSONDecoder()
+    idx = rsc_text.find(key_marker)
+    if idx == -1:
+        return []
+    arr_start = rsc_text.find("[", idx)
+    if arr_start == -1:
+        return []
+    try:
+        arr, _ = dec.raw_decode(rsc_text, arr_start)
+        return arr if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+def _clean_ale_str(v) -> str:
+    if not isinstance(v, str):
+        return ""
+    s = v.strip()
+    if not s or s == "$undefined":
+        return ""
+    return s
+
+
+def sync_projectale():
+    emit("projectale", 79, "正在同步 ProjectALE (project-alelab.com) 多語系詞彙庫（日文／繁中／英文）…")
+    out_path = WIKI_DIR / "projectale_glossary.json"
+    result = {
+        "source": "https://project-alelab.com/",
+        "synced_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "counts": {"characters": 0, "equipment": 0, "sets": 0, "materials": 0, "ja_to_zh": 0, "ja_to_en": 0},
+        "ja_to_zh": {},
+        "ja_to_en": {},
+        "en_to_zh": {},
+        "char_ja_to_zh": {},
+        "characters": [],
+    }
+    try:
+        # 1. Characters (JP / ZH-TW / EN)
+        c_tw = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/zh-tw/azur-promilia/characters", timeout=25)),
+            '"characters":[',
+        )
+        c_en = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/en/azur-promilia/characters", timeout=25)),
+            '"characters":[',
+        )
+        en_char_by_id = {
+            str(c.get("id", "")): _clean_ale_str(c.get("displayName") or c.get("nameEn"))
+            for c in c_en
+            if isinstance(c, dict) and c.get("id")
+        }
+        for c in c_tw:
+            if not isinstance(c, dict):
+                continue
+            cid = str(c.get("id", "")).strip()
+            ja = _clean_ale_str(c.get("nameJa"))
+            tw = _clean_ale_str(c.get("displayName"))
+            en = _clean_ale_str(c.get("nameEn")) or en_char_by_id.get(cid, "")
+            if ja and tw:
+                result["ja_to_zh"][ja] = tw
+                result["char_ja_to_zh"][ja] = tw
+            if ja and en:
+                result["ja_to_en"][ja] = en
+            if en and tw:
+                result["en_to_zh"][en] = tw
+            if cid or ja or tw:
+                result["characters"].append({"id": cid, "ja": ja, "zh_tw": tw, "en": en})
+        result["counts"]["characters"] = len(result["characters"])
+
+        # 2. Equipment & Equipment Sets (JP / ZH-TW / EN matched by exact ID)
+        eq_ja = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/azur-promilia/progression/equipment", timeout=25)),
+            '"items":[',
+        )
+        eq_tw = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/zh-tw/azur-promilia/progression/equipment", timeout=25)),
+            '"items":[',
+        )
+        eq_en = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/en/azur-promilia/progression/equipment", timeout=25)),
+            '"items":[',
+        )
+        eq_tw_map = {str(x.get("id", "")): x for x in eq_tw if isinstance(x, dict) and x.get("id")}
+        eq_en_map = {str(x.get("id", "")): x for x in eq_en if isinstance(x, dict) and x.get("id")}
+        seen_sets = set()
+        eq_matched = 0
+        for item in eq_ja:
+            if not isinstance(item, dict):
+                continue
+            eid = str(item.get("id", ""))
+            ja_n = _clean_ale_str(item.get("name"))
+            ja_s = _clean_ale_str(item.get("set"))
+            tw_item = eq_tw_map.get(eid) or {}
+            en_item = eq_en_map.get(eid) or {}
+            tw_n = _clean_ale_str(tw_item.get("name"))
+            en_n = _clean_ale_str(en_item.get("name"))
+            tw_s = _clean_ale_str(tw_item.get("set"))
+            en_s = _clean_ale_str(en_item.get("set"))
+            if ja_n and tw_n:
+                result["ja_to_zh"][ja_n] = tw_n
+                eq_matched += 1
+            if ja_n and en_n:
+                result["ja_to_en"][ja_n] = en_n
+            if en_n and tw_n:
+                result["en_to_zh"][en_n] = tw_n
+            if ja_s and tw_s:
+                result["ja_to_zh"][ja_s] = tw_s
+                seen_sets.add(ja_s)
+            if ja_s and en_s:
+                result["ja_to_en"][ja_s] = en_s
+            if en_s and tw_s:
+                result["en_to_zh"][en_s] = tw_s
+        result["counts"]["equipment"] = eq_matched
+        result["counts"]["sets"] = len(seen_sets)
+
+        # 3. Materials (ZH-TW + EN + JP aliases)
+        mat_tw = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/zh-tw/azur-promilia/materials", timeout=25)),
+            '"items":[',
+        )
+        mat_en = _extract_rsc_array_by_key(
+            extract_rsc_chunks(http_get_text("https://project-alelab.com/en/azur-promilia/materials", timeout=25)),
+            '"items":[',
+        )
+        mat_en_map = {str(x.get("id", "")): _clean_ale_str(x.get("name")) for x in mat_en if isinstance(x, dict) and x.get("id")}
+        mat_matched = 0
+        for item in mat_tw:
+            if not isinstance(item, dict):
+                continue
+            mid = str(item.get("id", ""))
+            tw_n = _clean_ale_str(item.get("name"))
+            en_n = mat_en_map.get(mid, "")
+            aliases = item.get("aliases") if isinstance(item.get("aliases"), list) else []
+            # ProjectALE places Japanese name first in aliases
+            ja_n = _clean_ale_str(aliases[0]) if aliases else ""
+            if ja_n and tw_n:
+                result["ja_to_zh"][ja_n] = tw_n
+                mat_matched += 1
+            if ja_n and en_n:
+                result["ja_to_en"][ja_n] = en_n
+            if en_n and tw_n:
+                result["en_to_zh"][en_n] = tw_n
+        result["counts"]["materials"] = mat_matched
+        result["counts"]["ja_to_zh"] = len(result["ja_to_zh"])
+        result["counts"]["ja_to_en"] = len(result["ja_to_en"])
+
+        if result["ja_to_zh"] or result["ja_to_en"]:
+            out_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        state["summary"]["projectale"] = result["counts"]
+        emit(
+            "projectale",
+            81,
+            f"ProjectALE 多語系同步完成：角色 {result['counts']['characters']} / 裝備 {result['counts']['equipment']} / 套裝 {result['counts']['sets']} / 素材 {result['counts']['materials']}（JP→繁中 {result['counts']['ja_to_zh']} 條、JP→EN {result['counts']['ja_to_en']} 條）✦",
+        )
+    except Exception as e:
+        if out_path.is_file():
+            try:
+                result = json.loads(out_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        emit("projectale", 81, f"ProjectALE 暫時無法連線（{e}），沿用本機快取（{len(result.get('ja_to_zh', {}))} 條）")
+    return result
+
+
+# =====================================================================
 # Stage 5: Incremental Translation + Bwiki / User Glossary Merge
 # =====================================================================
 def postprocess_zh(zh: str, glossary: dict) -> str:
@@ -900,16 +1070,25 @@ def sync_egg_routes():
     return {"routes": [], "links": [], "others": []}
 
 
-def sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data=None, market_data=None, eggs_data=None, egg_routes_data=None):
-    emit("incremental_translate", 82, "正在檢查新增日文字串並套用 Bwiki 詞彙…")
+def sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data=None, market_data=None, eggs_data=None, egg_routes_data=None, projectale_data=None):
+    emit("incremental_translate", 82, "正在檢查新增日文字串並套用 Bwiki ＋ ProjectALE 多語詞彙…")
     dict_path = WIKI_DIR / "zh_dict.json"
     user_path = WIKI_DIR / "user_glossary.json"
 
     zh_map = json.loads(dict_path.read_text(encoding="utf-8")) if dict_path.is_file() else {}
     user_glossary = json.loads(user_path.read_text(encoding="utf-8")) if user_path.is_file() else {}
 
-    # Apply Bwiki official names right away
-    zh_map.update(bwiki_glossary)
+    # Merge official multi-source glossaries:
+    # 1. ProjectALE JP->ZH-TW (equipment, sets, materials, characters)
+    # 2. Bwiki exact gameId glossary (kibos, gears, sets, animas, heroes)
+    # 3. ProjectALE official ZH-TW character names (preferred over S->T converted names)
+    ale_ja_zh = (projectale_data or {}).get("ja_to_zh", {}) if isinstance(projectale_data, dict) else {}
+    ale_char_zh = (projectale_data or {}).get("char_ja_to_zh", {}) if isinstance(projectale_data, dict) else {}
+    merged_glossary = {}
+    merged_glossary.update(ale_ja_zh)
+    merged_glossary.update(bwiki_glossary)
+    merged_glossary.update(ale_char_zh)
+    zh_map.update(merged_glossary)
 
     # Collect all strings currently in synced datasets
     kana_re = re.compile(r"[\u3040-\u309f\u30a0-\u30fa\u30fc-\u30ff]")
@@ -1042,7 +1221,7 @@ def sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data=None
             res = translate_lines_gt(b)
             if res:
                 for k, v in zip(b, res):
-                    zh_map[k] = postprocess_zh(v, bwiki_glossary)
+                    zh_map[k] = postprocess_zh(v, merged_glossary)
                     new_translated += 1
                 mm_fail_streak = 0
             else:
@@ -1051,7 +1230,7 @@ def sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data=None
                         break
                     v = translate_single_mymemory(k)
                     if v:
-                        zh_map[k] = postprocess_zh(v, bwiki_glossary)
+                        zh_map[k] = postprocess_zh(v, merged_glossary)
                         new_translated += 1
                         mm_fail_streak = 0
                     else:
@@ -1072,7 +1251,7 @@ def sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data=None
     emit(
         "done",
         100,
-        f"全自動同步完成✦ 共 {len(zh_map)} 條繁中詞條（本次增量翻譯 {new_translated} 條，Bwiki 官方譯名已套用）",
+        f"全自動同步完成✦ 共 {len(zh_map)} 條繁中詞條（本次增量翻譯 {new_translated} 條，Bwiki ＋ ProjectALE 多語譯名已套用）",
     )
 
 
@@ -1085,6 +1264,7 @@ def compute_remote_signature():
     for key, url in [
         ("azupuro", "https://azupuro.com/"),
         ("ennead", "https://promilia.ennead.cc/ja/"),
+        ("projectale", "https://project-alelab.com/azur-promilia/characters"),
     ]:
         try:
             html = http_get_text(url, timeout=12)
@@ -1107,11 +1287,12 @@ def check_remote_updates():
         except Exception:
             local = {}
 
-    if not local.get("azupuro") and not local.get("ennead"):
+    if not local.get("azupuro") and not local.get("ennead") and not local.get("projectale"):
         # First-time baseline capture so we don't trigger a redundant sync immediately
         baseline = {
             "azupuro": remote.get("azupuro", ""),
             "ennead": remote.get("ennead", ""),
+            "projectale": remote.get("projectale", ""),
             "checked_at": now_str,
         }
         try:
@@ -1128,8 +1309,16 @@ def check_remote_updates():
         }, ensure_ascii=False))
         return
 
+    # Backfill newly-added source baseline (e.g. projectale) without causing a spurious alert
+    if remote.get("projectale") and not local.get("projectale"):
+        local["projectale"] = remote["projectale"]
+        try:
+            REMOTE_SIG_FILE.write_text(json.dumps(local, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
     changed = []
-    for k in ("azupuro", "ennead"):
+    for k in ("azupuro", "ennead", "projectale"):
         if remote.get(k) and local.get(k) and remote[k] != local[k]:
             changed.append(k)
 
@@ -1138,7 +1327,11 @@ def check_remote_updates():
         "has_update": len(changed) > 0,
         "changed_sources": changed,
         "remote": remote,
-        "local": {"azupuro": local.get("azupuro", ""), "ennead": local.get("ennead", "")},
+        "local": {
+            "azupuro": local.get("azupuro", ""),
+            "ennead": local.get("ennead", ""),
+            "projectale": local.get("projectale", ""),
+        },
         "checked_at": now_str,
     }, ensure_ascii=False))
 
@@ -1148,7 +1341,7 @@ def main():
         check_remote_updates()
         return
     try:
-        emit("init", 5, "啟動全自動同步引擎（azupuro.com + promilia.ennead.cc + Bwiki 官方譯名）…")
+        emit("init", 5, "啟動全自動同步引擎（azupuro.com + promilia.ennead.cc + Bwiki + ProjectALE 多語系）…")
         kibos = sync_kibos()
         meta = sync_kibo_duel_meta()
         gear_data = sync_gear_opt()
@@ -1157,7 +1350,8 @@ def main():
         eggs_data = sync_eggs()
         egg_routes_data = sync_egg_routes()
         bwiki_glossary = sync_bwiki_glossary(kibos, gear_data)
-        sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data, market_data, eggs_data, egg_routes_data)
+        projectale_data = sync_projectale()
+        sync_incremental_zh(kibos, meta, gear_data, bwiki_glossary, ennead_data, market_data, eggs_data, egg_routes_data, projectale_data)
         try:
             sig = compute_remote_signature()
             sig["checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

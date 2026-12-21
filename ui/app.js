@@ -2519,7 +2519,7 @@ function updateForgeCalc() {
   const isZh = typeof currentLang !== "undefined" ? currentLang === "zh" : true;
   const s = Math.max(0, Math.min(100, Math.round(Number(inp.value) || 0)));
 
-  if ($("fgTitle")) $("fgTitle").textContent = isZh ? "裝備鍛造品質機率計算器（織物レシピ・5 階裝備）" : "装備鍛造クオリティ確率計算機（織物のレシピ・5グレード）";
+  if ($("fgTitle")) $("fgTitle").textContent = isZh ? "裝備鍛造品質機率計算器（裝備配方・5 階品質）" : "装備鍛造クオリティ確率計算機（織物のレシピ・5グレード）";
   if ($("fgSub")) $("fgSub").textContent = isZh
     ? "依韓國官方 12/17 機率開示與 ProjectALE 驗證公式，輸入農園配置奇波的「鍛造適性分數（0–100）」，即時試算 5 階裝備各品質排出率與傳說期望鍛造次數。"
     : "韓国NEXON公式12/17確率開示およびProjectALE検証式に基づき、配置キボの「鍛造適性スコア（0〜100）」から5グレード装備の品質確率とレジェンド期待制作回数を算出します。";
@@ -3293,7 +3293,7 @@ Object.assign(I18N.zh, {
   opt_all_role: "全定位",
   opt_all_cost: "全 Cost",
   gopt_hero: "角色選擇",
-  gopt_anima: "星靈（アニマ）",
+  gopt_anima: "靈子",
   gopt_asc: "突破階段",
   gopt_hlv: "角色等級",
   gopt_alv: "星靈等級",
@@ -4758,7 +4758,7 @@ window.openGearWikiModal = async (gearId) => {
           </div>
 
           <div class="kwm-section">
-            <div class="kwm-sec-title">⭐ ${isZh ? "星級突破（★ ランクアップ）" : "★ランクアップ"}</div>
+            <div class="kwm-sec-title">⭐ ${isZh ? "星級突破（★ 升星）" : "★ランクアップ"}</div>
             <div id="gwmRankUp" class="anm-mat-box"><div class="kwm-loading-hint">${isZh ? "載入中…" : "読み込み中…"}</div></div>
           </div>
         </div>
@@ -5872,15 +5872,15 @@ async function openSyncCenterModal() {
       <div class="ap-modal-box" style="max-width:600px">
         <div class="ap-modal-top-bar"></div>
         <div class="ap-modal-head">
-          <div class="ap-modal-title">🔄 ${isZh ? "全自動資料同步中心（azupuro + Ennead + Bwiki）" : "自動データ同期センター (azupuro + Ennead + Bwiki)"}</div>
+          <div class="ap-modal-title">🔄 ${isZh ? "全自動資料同步中心（azupuro + Ennead + Bwiki + ProjectALE）" : "自動データ同期センター (azupuro + Ennead + Bwiki + ProjectALE)"}</div>
           <button type="button" class="ap-modal-close" onclick="closeSyncModal()">✕</button>
         </div>
         <div class="ap-modal-body" style="max-height:74vh;overflow-y:auto;gap:14px">
           <div style="font-size:12.5px;color:#cbd5e1;line-height:1.6">
             ${
               isZh
-                ? "一鍵自動抓取 <strong>azupuro.com</strong> 最新奇波、對決 Tier、推薦編隊、NPC 對手、裝備最佳化與新圖示，並連線 <strong>Bwiki 官方 API</strong> 依 <code>gameId</code> 精準對照繁中譯名，僅對新增日文詞條進行增量翻譯，完成後自動熱重載✦"
-                : "<strong>azupuro.com</strong> から最新データ・画像を自動取得し、<strong>Bwiki API</strong> の gameId 照合と増分翻訳を実行して即座に反映します✦"
+                ? "一鍵自動抓取 <strong>azupuro.com</strong> 與 <strong>Ennead</strong> 最新奇波、對決 Tier、推薦編隊、裝備最佳化與圖示，並連線 <strong>Bwiki 官方 API</strong> 與 <strong>ProjectALE（日／繁中／英多語系）</strong> 對照譯名，僅對新增日文詞條進行增量翻譯，完成後自動熱重載✦"
+                : "<strong>azupuro.com</strong>・<strong>Ennead</strong> から最新データ・画像を自動取得し、<strong>Bwiki API</strong> と <strong>ProjectALE（日/繁/英 多言語）</strong> の用語照合・増分翻訳を実行して即座に反映します✦"
             }
           </div>
 
@@ -5898,6 +5898,7 @@ async function openSyncCenterModal() {
             <div style="font-size:12px;color:var(--muted)">
               ${isZh ? "上次同步" : "最終同期"}：<strong id="syncLastAt" style="color:#f8fafc">${escapeHtml(st.last_sync_at || (isZh ? "尚未執行" : "未実行"))}</strong>
               <span style="margin-left:10px">Bwiki ${isZh ? "官方譯名" : "公式用語"}：<strong style="color:var(--gold)">${gl.bwiki_count || 0}</strong></span>
+              <span style="margin-left:10px">ProjectALE ${isZh ? "多語詞彙" : "多言語"}：<strong style="color:#38bdf8">${gl.projectale_count || 0}</strong></span>
             </div>
             <button type="button" id="btnRunAutoSync" class="btn btn-primary btn-sm" onclick="startAutoSync()" ${st.running ? "disabled" : ""}>
               ${st.running ? (isZh ? "⏳ 同步執行中…" : "⏳ 同期中…") : (isZh ? "⚡ 立即一鍵同步最新資料" : "⚡ 今すぐ最新データを同期")}
@@ -5912,7 +5913,7 @@ async function openSyncCenterModal() {
             <div class="tier-bar" style="height:7px;margin:0"><div id="syncBarFill" class="tier-bar-fill" style="width:${(!st.running && !st.error && (st.progress || 0) >= 98) ? 100 : (st.progress || 0)}%"></div></div>
           </div>
 
-          <pre id="syncLogBox" style="margin:0;padding:10px 12px;border-radius:10px;background:#050814;border:1px solid var(--border);color:#cbd5e1;font-size:11.5px;line-height:1.55;max-height:175px;overflow-y:auto;white-space:pre-wrap">${escapeHtml((st.logs || []).join("\n") || (isZh ? "待機中… 點擊上方按鈕即可自動同步 azupuro.com 與 Bwiki 最新資料。" : "待機中…"))}</pre>
+          <pre id="syncLogBox" style="margin:0;padding:10px 12px;border-radius:10px;background:#050814;border:1px solid var(--border);color:#cbd5e1;font-size:11.5px;line-height:1.55;max-height:175px;overflow-y:auto;white-space:pre-wrap">${escapeHtml((st.logs || []).join("\n") || (isZh ? "待機中… 點擊上方按鈕即可自動同步 azupuro.com、Ennead、Bwiki 與 ProjectALE 多語最新資料。" : "待機中… 上のボタンから azupuro / Ennead / Bwiki / ProjectALE の最新データを同期できます。"))}</pre>
 
           <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px">
             <div style="font-size:13px;font-weight:700;color:#f8fafc">🏷️ ${isZh ? "自訂繁中詞彙覆寫（永不被同步覆蓋）" : "カスタム用語上書き"}</div>
@@ -6096,7 +6097,7 @@ window.runAutoUpdateCheck = async (manual = false) => {
     }
     const res = await api("/api/sync/check");
     if (res && res.has_update) {
-      const srcs = (res.changed_sources || []).join(" / ") || "azupuro / ennead";
+      const srcs = (res.changed_sources || []).join(" / ") || "azupuro / ennead / projectale";
       toast(
         currentLang === "zh"
           ? `✨ 偵測到遠端網頁更新（${srcs}），正在背景自動同步…`
@@ -7723,7 +7724,7 @@ function renderEggsExplorer() {
   const eggs = egState.data.eggs || [];
   const kiboList = egState.data.kiboList || [];
 
-  if ($("egPageTitle")) $("egPageTitle").textContent = isZh ? "🥚 奇波蛋（タマゴ）與孵化圖鑑" : "🥚 キボの卵（タマゴ）と孵化";
+  if ($("egPageTitle")) $("egPageTitle").textContent = isZh ? "🥚 奇波蛋與孵化圖鑑" : "🥚 キボの卵（タマゴ）と孵化";
   if ($("egPageSub"))
     $("egPageSub").textContent = isZh
       ? "點擊任一奇波蛋即可查看孵出的奇波、精確機率、地區差異與入手方式；也可切換「從奇波找蛋」反查目標奇波該去哪裡撿蛋（同步 azupuro.com）。"
@@ -8917,7 +8918,7 @@ Object.assign(I18N.zh, {
   er_leg_warp: "傳送點",
   ht_zoom_all: "全體",
   kftier_desc: "統計星冠盃大師段位以上 21 名玩家的實戰採用人數分級（越多人採用段位越高）。點擊奇波頭貼可查看特性與最常搭配的隊友✦",
-  kfrules_body: "• <strong>解鎖條件</strong>：擊敗野外對決 NPC 將「新芽山谷（芽吹く谷）」區域等級提升至 Lv2，完成「星冠盃大會」任務後開放。<br />• <strong>勝負判定</strong>：雙方依 Cost 預算派出奇波對戰，率先將對手的對決點數歸零即獲勝。<br />• <strong>定位與 Cost 基準</strong>：前排承傷（4–5 Cost）／主力爆發（5–6 Cost）／支援輔助（3–5 Cost）／高速破架勢（4–5 Cost）。",
+  kfrules_body: "• <strong>解鎖條件</strong>：擊敗野外對決 NPC 將「新芽山谷」區域等級提升至 Lv2，完成「星冠盃大會」任務後開放。<br />• <strong>勝負判定</strong>：雙方依 Cost 預算派出奇波對戰，率先將對手的對決點數歸零即獲勝。<br />• <strong>定位與 Cost 基準</strong>：前排承傷（4–5 Cost）／主力爆發（5–6 Cost）／支援輔助（3–5 Cost）／高速破架勢（4–5 Cost）。",
   kfskills_desc: "依元素由高到低排列奇波對決的特殊技能威力。雙屬性奇波會同時出現在兩個元素排行中，點擊任一奇波可檢視完整 3 招技能與特性✦",
   gd_sec1_title: "1. 觀測（抽卡）紀錄備份流程",
   gd_sec1_desc: "遊戲僅保留近 6 個月的觀測紀錄且走加密長連線，請使用左側 <code>📷 OCR 採集</code>：支援「自動翻頁（到底或補完即停）」與「🖐️ 手動翻頁常時監視」，並可依 UID 分開存檔、匯出標準 <code>UIGF v4.0 JSON</code> 與 <code>PNG 戰績長圖</code>。",
@@ -8932,12 +8933,13 @@ Object.assign(I18N.zh, {
   gd_badge_zh: "中文詞彙",
   gd_badge_ver: "機率驗證",
   gd_badge_std: "格式標準",
+  gd_name_azu: "azupuro.com（日服攻略資料庫）",
   gd_name_bwiki: "Bwiki — 藍色星原：旅謠維基",
   gd_name_oss: "開源社群工具參考（UIGF v4.0 / AP-Url）",
   gd_src_azu: "奇波圖鑑（208 隻）、奇波對決 Tier 榜／編隊建構器／技能威力表／星冠盃 NPC 對手（90 位）、裝備圖鑑與傷害最佳化（87 件）、奇波蛋與孵化機率（73 種）、採蛋與刷閃路線、探索大圖、觀測機率計算機與交易所漲價資料庫。",
   gd_src_enn: "靈子圖鑑（80 件）、奇波因子／詞條圖鑑（122 族）、星祝（星之祝福）圖鑑（76 件）、料理食譜與 Buff 圖鑑（77 道）。",
   gd_src_bwiki: "透過 MediaWiki API 依 <code>gameId</code> 精準對照中文角色名、奇波名、裝備名稱與專有名詞詞彙表，作為繁體中文介面翻譯基準。",
-  gd_src_ale: "正式版抽卡軟保底與期望值驗證、官方繁體中文角色譯名對照、傷害計算式與韓國官方 12/17 鍛造／適性／捕獲機率統計資料。",
+  gd_src_ale: "自動同步日／繁中／英三語詞彙庫（角色、裝備、套裝與素材），並提供正式版軟保底驗證、傷害計算式與韓國官方 12/17 鍛造／適性／捕獲機率資料。",
   gd_src_oss: "參考開源抽卡工具與 UIGF v4.0 標準結構，提供跨平台相容的觀測紀錄 JSON 匯入／匯出備份格式。",
   gd_disclaimer: "※ 免責與版權聲明：本工具為非官方玩家輔助程式，上述網站資料僅供個人離線查閱與輔助計算使用。遊戲內角色、奇波、道具圖像與名稱等智慧財產權均歸原開發商及各資料站原作者所有。",
 });
@@ -8966,12 +8968,13 @@ Object.assign(I18N.ja, {
   gd_badge_zh: "中国語用語",
   gd_badge_ver: "確率検証",
   gd_badge_std: "互換規格",
+  gd_name_azu: "アズプロ.com（azupuro.com）",
   gd_name_bwiki: "Bwiki — アズールプロミリア Wiki（中国語）",
   gd_name_oss: "OSS 参考ツール（UIGF v4.0 / AP-Url）",
   gd_src_azu: "キボ図鑑（208体）、キボファイト ティア表／編成ビルダー／技の威力表／星冠杯NPC対戦相手（90名）、装備図鑑・ダメージ最適化（87種）、タマゴと孵化確率（73種）、タマゴ・厳選ルート、探索マップ、ガチャ天井計算機、取引所の値上がりデータベース。",
   gd_src_enn: "アニマ図鑑（80種）、キボ因子図鑑（122系統）、星祝図鑑（76種）、料理レシピ＆バフ図鑑（77種）。",
   gd_src_bwiki: "MediaWiki API 経由で <code>gameId</code> ごとに中国語キャラクター名・キボ名・装備名・専門用語を対応付け、繁体字UI翻訳の基準辞書として使用しています。",
-  gd_src_ale: "正式版ガチャのソフト天井・期待値検証、公式繁体字キャラクター名対照、ダメージ計算式、韓国公式12/17鍛造・作業適性・捕獲確率の統計データ。",
+  gd_src_ale: "日／繁体字／英の多言語用語データ（キャラ・装備・セット・素材）を自動同期し、正式版ソフト天井検証・ダメージ計算式・韓国公式12/17鍛造／適性／捕獲確率データを提供。",
   gd_src_oss: "オープンソースのガチャ履歴ツールおよび UIGF v4.0 標準フォーマットを参考に、クロスプラットフォーム互換の JSON インポート／エクスポートに対応しています。",
   gd_disclaimer: "※ 免責事項・著作権表示：本ツールは非公式のファンメイド補助アプリです。掲載データは個人のオフライン閲覧・計算補助を目的としており、ゲーム内のキャラクター・キボ・アイテム画像および名称等の知的財産権はすべて原開発元および各データベース運営者に帰属します。",
 });
@@ -9058,7 +9061,7 @@ applyLang = function (lang) {
     "回復": ["治療", "回復"],
     "支援": ["支援", "支援"],
   });
-  setSelectOpts("gearDexSlot", {
+  setSelectOpts("gearSlotFilter", {
     all: ["全部位", "すべての部位"],
     "0": ["武器", "武器"],
     "1": ["頭部", "頭"],
@@ -9118,12 +9121,18 @@ applyLang = function (lang) {
   setTxt("tpBtnAllD", "全部設為 D", "すべて D");
   setTxt("tpBtnAllSSS", "目標全 SSS", "目標すべて SSS");
 
-  // Map select options
+  // Map select options (match actual option values in index.html)
   setSelectOpts("mapSelect", {
-    "100000": ["新芽山谷 (100000)", "芽吹の谷 (100000)"],
-    "101000": ["弗利斯 (101000)", "フリス (101000)"],
-    "200000": ["夏露露村 (200000)", "シャルル村 (200000)"],
+    sprout_valley: ["新芽山谷 (100000)", "芽吹の谷 (100000)"],
+    felis: ["弗利斯 (101000)", "フリス (101000)"],
+    charle_village: ["夏露露村 (200000)", "シャルル村 (200000)"],
   });
+
+  // Update Hunt map summary placeholder when no kibo is selected yet
+  const htSum = $("htMapSummary");
+  if (htSum && (typeof htSelectedIds === "undefined" || htSelectedIds.size === 0)) {
+    htSum.innerHTML = `<span>💠 ${isZh ? "可傳送點：—" : "ワープ候補：—"}</span>`;
+  }
 
   // Re-render dynamic views safely so JA/ZH updates instantly across EVERY page without any ReferenceError
   const safeRun = (fn) => {
@@ -9135,6 +9144,7 @@ applyLang = function (lang) {
   safeRun(() => { if (typeof renderHuntPage === "function") renderHuntPage(); });
   safeRun(() => { if (typeof renderEggRoutesPage === "function") renderEggRoutesPage(); });
   safeRun(() => { if (typeof updatePityCalc === "function") updatePityCalc(); });
+  safeRun(() => { if (typeof updateForgeCalc === "function") updateForgeCalc(); });
   safeRun(() => { if (typeof renderMarketPlanner === "function") renderMarketPlanner(); });
   safeRun(() => { if (typeof renderEggsExplorer === "function") renderEggsExplorer(); });
   safeRun(() => {
@@ -9306,7 +9316,7 @@ function renderSettingsView() {
     mkPackCard(
       "ja",
       "🇯🇵",
-      isZh ? "日文基礎離線資料包（日本語パック）" : "日本語ベースオフラインパック",
+      isZh ? "日文基礎離線資料包" : "日本語ベースオフラインパック",
       isZh ? "包含全部 23 位角色、208 隻奇波、147 件裝備、77 道料理的完整詳情與數值曲線。" : "全23キャラ・208キボ・147装備・77料理のステータス・スキル詳細データ。",
       Boolean(ja.installed),
       isZh ? `本機檔案：${ja.files || 0} 份 · 約 ${ja.size_mb || 0} MB` : `ローカル：${ja.files || 0} ファイル · 約 ${ja.size_mb || 0} MB`,
